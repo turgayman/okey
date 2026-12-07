@@ -140,6 +140,15 @@ func _ready() -> void:
 			Session.start_offline({"bot_level": 1, "points": 20, "turn_time": 0,
 				"bot_speed": 6.0 if shot == "table2" else 1.0}, 0)
 			get_tree().change_scene_to_file.call_deferred("res://scenes/table.tscn")
+	if OS.has_environment("OKEY_LOG_MELD"):
+		Session.message.connect(func(m):
+			if str(m.get("t", "")) == "state":
+				var ev: Dictionary = m.get("event", {})
+				var v: Dictionary = m.view
+				print("[log] %d ms olay=%s koltuk=%s sıra=%s açtı=%s per=%d" % [Time.get_ticks_msec(), ev.get("type", ""),
+					ev.get("seat", "-"), v.get("current", "-"), v.get("opened", []), (v.get("melds", []) as Array).size()])
+			elif str(m.get("t", "")) == "chat":
+				print("[log] %d ms sohbet: %s" % [Time.get_ticks_msec(), m.get("text", "")]))
 	if OS.has_environment("OKEY_FAKE_BANNER"):
 		_add_fake_banner()
 	await get_tree().create_timer(wait).timeout

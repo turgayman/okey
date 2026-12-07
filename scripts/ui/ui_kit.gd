@@ -436,7 +436,16 @@ static func toast(parent: Control, text: String, color: Color = Color.WHITE, sec
 	if not is_instance_valid(p):
 		return
 	var vs := parent.get_viewport_rect().size
-	p.position = Vector2((vs.x - p.size.x) / 2.0, vs.y * 0.30)
+	# aynı anda birden çok bildirim varsa üst üste binmesin, alt alta dizilsin
+	var slot := 0
+	var taken := {}
+	for c in parent.get_children():
+		if c != p and c.has_meta("toast_slot") and is_instance_valid(c):
+			taken[int(c.get_meta("toast_slot"))] = true
+	while taken.has(slot):
+		slot += 1
+	p.set_meta("toast_slot", slot)
+	p.position = Vector2((vs.x - p.size.x) / 2.0, vs.y * 0.30 + slot * (p.size.y + 8.0))
 	p.modulate.a = 0.0
 	var tw := p.create_tween()
 	tw.tween_property(p, "modulate:a", 1.0, 0.15)

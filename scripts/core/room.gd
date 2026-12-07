@@ -6,7 +6,7 @@ extends Node
 signal closed(room: Room)
 signal changed(room: Room)
 
-const BOT_NAMES := ["Ahmet", "Ayşe", "Mehmet", "Fatma", "Kemal", "Zeynep", "Hasan", "Elif",
+const BOT_NAMES := ["Ahmet", "Ayşe", "Mehmet", "Ceren", "Kemal", "Zeynep", "Hasan", "Elif",
 	"Murat", "Selin", "Osman", "Derya", "Cem", "Leyla", "Burak", "Nur"]
 const NEXT_ROUND_DELAY := 13.0  # el sonu sinematiği (~3-5 sn) + sonuç penceresi
 
@@ -33,6 +33,7 @@ var started := false
 var send_func: Callable
 
 var _bot_timer := -1.0
+var _bot_melded_turn := -1  # 101: botun per açtığı/indirdiği tur (atmadan önce bekler)
 var _turn_timer := -1.0
 var _turn_total := 0.0
 var _next_round_timer := -1.0
@@ -268,10 +269,18 @@ func _bot_step_101(s: int) -> void:
 			_broadcast_state({"type": "draw", "seat": s})
 		_schedule()
 		return
-	var acts: Array = bot.play_melds(g, s)
-	if not acts.is_empty():
-		_broadcast_state({"type": "meld", "seat": s, "acts": acts})
-		_drain_events()
+	# Per açma/indirme ayrı bir adım: masadakiler açılışı botun kendi sırasında görsün,
+	# sıra hemen sonraki oyuncuya geçmesin.
+	var turn_key: int = g.round_no * 10000 + g.turn_count
+	if _bot_melded_turn != turn_key:
+		_bot_melded_turn = turn_key
+		var acts: Array = bot.play_melds(g, s)
+		if not acts.is_empty():
+			_broadcast_state({"type": "meld", "seat": s, "acts": acts})
+			_drain_events()
+			var spd: float = maxf(0.2, float(settings.bot_speed))
+			_bot_timer = maxf(0.9, rng.randf_range(1.4, 1.9) / spd)
+			return
 	var tile2 := bot.choose_discard(g, s)
 	g.discard(s, tile2)
 	_drain_events()
