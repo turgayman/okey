@@ -41,6 +41,7 @@ func _ready() -> void:
 	theme = UIKit.theme()
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	UIKit.background(self, "table")
+	UIKit.apply_safe_area(self)
 	_build()
 	resized.connect(_layout)
 	Session.message.connect(_on_message)

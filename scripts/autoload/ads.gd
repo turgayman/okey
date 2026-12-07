@@ -10,6 +10,8 @@ extends Node
 signal rewarded_earned(amount: int)
 signal rewarded_availability_changed(available: bool)
 signal interstitial_closed
+## Alttaki banner'ın kapladığı yükseklik değişti (ekran pikseli; 0 = banner yok)
+signal banner_height_changed(pixels: float)
 
 const USE_TEST_ADS := true
 
@@ -48,6 +50,10 @@ var initialized := false
 var _platform := ""
 var _banner: AdView = null
 var _banner_wanted := false
+var _banner_loaded := false
+var _banner_failed := false
+var _banner_suspend := 0  # açık pencere sayısı: pencere açıkken banner gizlenir
+var banner_pixels := 0.0
 var _interstitial: InterstitialAd = null
 var _rewarded: RewardedAd = null
 var _last_interstitial_time := -INTERSTITIAL_MIN_INTERVAL
@@ -137,25 +143,83 @@ func _process(delta: float) -> void:
 func show_banner() -> void:
 	_banner_wanted = true
 	if not enabled or not initialized:
+		_emit_banner_height()
 		return
 	if _banner != null:
-		_banner.show()
+		_apply_banner_visibility()
 		return
+	_banner_failed = false
 	var size := AdSize.get_current_orientation_anchored_adaptive_banner_ad_size(AdSize.FULL_WIDTH)
 	_banner = AdView.new(_ids().banner, size, AdPosition.BOTTOM)
 	var l := AdListener.new()
+	l.on_ad_loaded = func():
+		_banner_loaded = true
+		_apply_banner_visibility()
 	l.on_ad_failed_to_load = func(_e: LoadAdError):
 		if _banner:
 			_banner.destroy()
 		_banner = null
+		_banner_loaded = false
+		_banner_failed = true
+		_emit_banner_height()
 	_banner.ad_listener = l
 	_banner.load_ad(AdRequest.new())
+	_emit_banner_height()
 
 
 func hide_banner() -> void:
 	_banner_wanted = false
+	_apply_banner_visibility()
+
+
+## Pencere (modal) açılınca banner geçici olarak gizlenir; reklam içeriğin üstüne binmez.
+func suspend_banner() -> void:
+	_banner_suspend += 1
+	_apply_banner_visibility()
+
+
+func resume_banner() -> void:
+	_banner_suspend = maxi(0, _banner_suspend - 1)
+	_apply_banner_visibility()
+
+
+func _apply_banner_visibility() -> void:
 	if _banner != null:
-		_banner.hide()
+		if _banner_wanted and _banner_suspend == 0:
+			_banner.show()
+		else:
+			_banner.hide()
+	_emit_banner_height()
+
+
+## Banner için ayrılması gereken yükseklik (ekran pikseli). Banner yüklenmeden önce
+## Google'ın uyarlanabilir banner formülüyle tahmin edilir; böylece düzen sonradan zıplamaz.
+func reserved_banner_pixels() -> float:
+	if OS.has_environment("OKEY_FAKE_BANNER"):  # test: banner yüksekliğini taklit et
+		return float(OS.get_environment("OKEY_FAKE_BANNER")) if _banner_wanted else 0.0
+	if not enabled or not _banner_wanted or _banner_failed:
+		return 0.0
+	if _banner != null and _banner_loaded:
+		var h := float(_banner.get_height_in_pixels())
+		if h > 0.0:
+			return h
+	var win_h := float(DisplayServer.window_get_size().y)
+	var dpi := float(DisplayServer.screen_get_dpi())
+	var px_per_dp := maxf(1.0, dpi / 160.0)
+	var h_dp := clampf(win_h / px_per_dp * 0.15, 50.0, 90.0)
+	return h_dp * px_per_dp
+
+
+## Banner şu an ekranda görünüyor mu (pencere açıkken gizlenir)
+func banner_visible() -> bool:
+	return _banner_wanted and _banner_suspend == 0 and banner_pixels > 0.0
+
+
+func _emit_banner_height() -> void:
+	var h := reserved_banner_pixels()
+	if not is_equal_approx(h, banner_pixels):
+		banner_pixels = h
+		banner_height_changed.emit(h)
 
 
 # ------------------------------------------------------------------ Geçiş reklamı

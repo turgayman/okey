@@ -46,8 +46,31 @@ func _ready() -> void:
 			Session.start_offline({"bot_level": 1, "points": 20, "turn_time": 0,
 				"bot_speed": 6.0 if shot == "table2" else 1.0}, 0)
 			get_tree().change_scene_to_file.call_deferred("res://scenes/table.tscn")
+	if OS.has_environment("OKEY_FAKE_BANNER"):
+		_add_fake_banner()
 	await get_tree().create_timer(wait).timeout
 	var img := get_viewport().get_texture().get_image()
 	img.save_png(out)
 	print("saved ", out)
 	get_tree().quit()
+
+
+## Telefondaki banner reklamı taklit eden beyaz şerit (yalnızca test görüntüsü için)
+func _add_fake_banner() -> void:
+	var layer := CanvasLayer.new()
+	layer.layer = 128
+	get_tree().root.add_child.call_deferred(layer)
+	var r := ColorRect.new()
+	r.color = Color(1, 1, 1, 0.92)
+	layer.add_child(r)
+	var l := Label.new()
+	l.text = "SAHTE BANNER (test)"
+	l.add_theme_color_override("font_color", Color.BLACK)
+	r.add_child(l)
+	while is_inside_tree():
+		var vs := get_viewport().get_visible_rect().size
+		var h := UIKit.px_to_canvas(self, Ads.banner_pixels)
+		r.position = Vector2(vs.x * 0.1, vs.y - h)
+		r.size = Vector2(vs.x * 0.9, h)
+		r.visible = Ads.banner_visible()
+		await get_tree().process_frame

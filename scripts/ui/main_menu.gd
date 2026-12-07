@@ -20,21 +20,40 @@ var salon_box: HBoxContainer
 var wheel_btn: Button
 var free_btn: Button
 var _wheel_dot: Control
+var _mid: Control
+var _nav: Control
 
 
 func _ready() -> void:
 	theme = UIKit.theme()
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	UIKit.background(self, "menu")
+	UIKit.apply_safe_area(self)
 	_build()
+	Ads.banner_height_changed.connect(_on_banner_height)
 	Profile.coins_changed.connect(_on_coins_changed)
 	Profile.changed.connect(_refresh)
 	Ads.rewarded_availability_changed.connect(_on_ad_availability)
 	Ads.rewarded_earned.connect(_on_rewarded)
 	Ads.show_banner()
+	_apply_bottom_pad()
 	_refresh()
 	if Profile.can_spin_wheel() and not OS.has_environment("OKEY_NO_POPUPS"):
 		_open_wheel.call_deferred()
+
+
+func _on_banner_height(_px: float) -> void:
+	_apply_bottom_pad()
+
+
+## Alttaki banner reklam için yer ayır: alt menü ve salonlar reklamın üstünde kalır.
+func _apply_bottom_pad() -> void:
+	var ins: Dictionary = get_meta("safe_insets", {"bottom": 0.0})
+	var banner := UIKit.px_to_canvas(self, Ads.banner_pixels)
+	var pad := maxf(8.0, banner - float(ins.bottom) + 6.0)
+	_nav.offset_top = -(pad + 74.0)
+	_nav.offset_bottom = -pad
+	_mid.offset_bottom = -(pad + 82.0)
 
 
 func _on_coins_changed(_c: int) -> void:
@@ -54,7 +73,7 @@ func _on_rewarded(amount: int) -> void:
 
 # ------------------------------------------------------------------ Kurulum
 func _build() -> void:
-	var bottom_pad := 64.0 if Ads.enabled else 8.0
+	var bottom_pad := 8.0  # _apply_bottom_pad() banner'a göre günceller
 	# ---- Üst bar
 	var bar := Panel.new()
 	var bsb := UIKit.box(Color(0, 0, 0, 0.38), 0)
@@ -161,6 +180,7 @@ func _build() -> void:
 	mid.offset_bottom = -(bottom_pad + 82)
 	mid.add_theme_constant_override("separation", 18)
 	add_child(mid)
+	_mid = mid
 	var lc := VBoxContainer.new()
 	lc.custom_minimum_size = Vector2(300, 0)
 	lc.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -212,6 +232,7 @@ func _build() -> void:
 	nav.offset_top = -(bottom_pad + 74)
 	nav.offset_bottom = -bottom_pad
 	add_child(nav)
+	_nav = nav
 	var items := [
 		["Online", "blue", "globe", _on_online],
 		["Yerel Ağ", "teal", "users", _on_lan],
@@ -417,40 +438,45 @@ func _on_free_chips() -> void:
 
 
 func _open_wheel() -> void:
-	var v := UIKit.modal(self, "GÜNLÜK ÇARK", 520)
+	var v := UIKit.modal(self, "GÜNLÜK ÇARK", 500)
+	v.add_theme_constant_override("separation", 10)
 	var holder := CenterContainer.new()
 	v.add_child(holder)
 	var wheel := WheelView.new()
-	wheel.custom_minimum_size = Vector2(340, 340)
+	wheel.custom_minimum_size = Vector2(300, 300)
 	holder.add_child(wheel)
-	var result := UIKit.title("", 28, UIKit.GOLD)
+	var result := UIKit.title("", 20, UIKit.GOLD)
 	v.add_child(result)
-	var spin := UIKit.button("ÇEVİR!", "orange", 28, Vector2(0, 70), "wheel")
+	# Tek düğme yeri: önce "ÇEVİR!", hak bitince "Reklam izle, tekrar çevir"
+	var spin := UIKit.button("ÇEVİR!", "orange", 28, Vector2(0, 68), "wheel")
 	spin.add_theme_constant_override("icon_max_width", 36)
 	v.add_child(spin)
-	var extra := UIKit.button("Reklam İzle, Tekrar Çevir", "green", 21, Vector2(0, 62), "video")
+	var extra := UIKit.button("Reklam İzle, Tekrar Çevir", "green", 21, Vector2(0, 68), "video")
 	extra.add_theme_constant_override("icon_max_width", 30)
-	extra.visible = false
 	v.add_child(extra)
+	var show_extra := func():
+		# Günlük hak bitti: reklamla ekstra çevirme (reklamlar kapalıysa pasif düğme)
+		extra.visible = Ads.enabled
+		extra.disabled = not Ads.is_rewarded_ready()
+		spin.visible = not Ads.enabled
+		spin.disabled = true
+		spin.text = "Yarın tekrar gel!"
 	var do_spin := func():
+		spin.visible = true
 		spin.disabled = true
 		extra.visible = false
 		result.text = ""
-		var k := WheelView.pick_index()
-		wheel.spin(k)
+		wheel.spin(WheelView.pick_index())
 	if Profile.can_spin_wheel():
 		result.text = "Bugünkü bedava çevirme hakkın hazır!"
-		result.add_theme_font_size_override("font_size", 20)
+		extra.visible = false
 		spin.pressed.connect(func():
 			Profile.mark_wheel_spun()
 			_refresh()
 			do_spin.call())
 	else:
-		result.text = "Yarın yeni çevirme hakkı!"
-		result.add_theme_font_size_override("font_size", 20)
-		spin.disabled = true
-		extra.visible = Ads.enabled
-	extra.disabled = not Ads.is_rewarded_ready()
+		result.text = "Bugünkü bedava hakkını kullandın."
+		show_extra.call()
 	extra.pressed.connect(func():
 		if not Ads.show_rewarded(0, do_spin):
 			UIKit.toast(self, "Şu an reklam yok, biraz sonra tekrar dene."))
@@ -459,11 +485,9 @@ func _open_wheel() -> void:
 		Profile.add_coins(amount)
 		Sfx.play("win")
 		Sfx.vibrate(80)
-		result.add_theme_font_size_override("font_size", 30)
+		result.add_theme_font_size_override("font_size", 28)
 		result.text = "+%s ÇİP KAZANDIN!" % UIKit.fmt(amount)
-		spin.disabled = true
-		extra.visible = Ads.enabled
-		extra.disabled = not Ads.is_rewarded_ready())
+		show_extra.call())
 
 
 # ------------------------------------------------------------------ Diğer

@@ -247,6 +247,52 @@ static func shadowed(l: Label, outline: int = 6) -> Label:
 	return l
 
 
+# ------------------------------------------------------------------ Ekran alanı
+## Ekran pikselini arayüz (canvas) birimine çevirir.
+static func px_to_canvas(node: Node, px: float) -> float:
+	var win_h := float(DisplayServer.window_get_size().y)
+	if win_h <= 0.0:
+		return px
+	return px * node.get_viewport().get_visible_rect().size.y / win_h
+
+
+## Kamera çentiği / yuvarlak köşeler için güvenli alan payları (canvas biriminde).
+static func safe_insets(node: Node) -> Dictionary:
+	var out := {"left": 0.0, "top": 0.0, "right": 0.0, "bottom": 0.0}
+	if OS.get_name() != "Android" and OS.get_name() != "iOS":
+		return out
+	var win := DisplayServer.window_get_size()
+	var safe := DisplayServer.get_display_safe_area()
+	if win.x <= 0 or safe.size.x <= 0:
+		return out
+	var k := node.get_viewport().get_visible_rect().size.y / float(win.y)
+	out.left = maxf(0.0, safe.position.x) * k
+	out.top = maxf(0.0, safe.position.y) * k
+	out.right = maxf(0.0, win.x - safe.end.x) * k
+	out.bottom = maxf(0.0, win.y - safe.end.y) * k
+	return out
+
+
+## Tam ekran bir sahne kökünü güvenli alana çeker; arka plan ("Bg") yine tüm ekranı kaplar.
+static func apply_safe_area(root: Control) -> void:
+	var ins := safe_insets(root)
+	root.offset_left = ins.left
+	root.offset_top = ins.top
+	root.offset_right = -ins.right
+	root.offset_bottom = -ins.bottom
+	root.set_meta("safe_insets", ins)
+	var bg := root.get_node_or_null("Bg")
+	if bg is Control:
+		_cover_insets(bg, ins)
+
+
+static func _cover_insets(c: Control, ins: Dictionary) -> void:
+	c.offset_left = -ins.left
+	c.offset_top = -ins.top
+	c.offset_right = ins.right
+	c.offset_bottom = ins.bottom
+
+
 static func background(parent: Control, kind: String = "menu") -> TextureRect:
 	var r := TextureRect.new()
 	r.texture = tex("table_bg.jpg" if kind == "table" else "menu_bg.jpg")
@@ -254,6 +300,7 @@ static func background(parent: Control, kind: String = "menu") -> TextureRect:
 	r.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	r.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	r.name = "Bg"
 	parent.add_child(r)
 	return r
 
@@ -298,6 +345,11 @@ static func modal(parent: Control, title_text: String, width: float = 560.0, clo
 	overlay.name = "Modal"
 	overlay.z_index = 60
 	parent.add_child(overlay)
+	if parent.has_meta("safe_insets"):
+		_cover_insets(overlay, parent.get_meta("safe_insets"))
+	# Pencere açıkken banner reklamı gizle (reklam içeriğin üstüne binmesin)
+	Ads.suspend_banner()
+	overlay.tree_exiting.connect(func(): Ads.resume_banner())
 	var center := CenterContainer.new()
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	overlay.add_child(center)
@@ -338,6 +390,12 @@ static func modal(parent: Control, title_text: String, width: float = 560.0, clo
 	# Boyut değişince yerleşim
 	var relayout := func():
 		holder.custom_minimum_size = panel.size
+		# Ekrana sığmayan pencereyi küçült (şerit üstte ~%45 taşar)
+		var avail := center.size.y - 24.0
+		var need := panel.size.y + 60.0
+		var f := minf(1.0, avail / need) if need > 0.0 else 1.0
+		center.pivot_offset = center.size / 2.0
+		center.scale = Vector2(f, f)
 		if rib:
 			var rw := minf(width * 0.85, 520.0)
 			rib.size = Vector2(rw, rw * 120.0 / 640.0)

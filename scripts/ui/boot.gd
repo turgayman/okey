@@ -19,4 +19,8 @@ func _ready() -> void:
 			printerr("[Okey] Sunucu başlatılamadı: ", error_string(err))
 			get_tree().quit(1)
 		return
+	# Mobilde gerçek tam ekran (durum çubuğu ve gezinme çubuğu gizli).
+	# Android 15+ uygulamaları kenardan kenara çizdiği için bu olmadan sistem çubukları arayüzün üstüne biner.
+	if OS.get_name() == "Android" or OS.get_name() == "iOS":
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
 	get_tree().change_scene_to_file.call_deferred("res://scenes/main_menu.tscn")

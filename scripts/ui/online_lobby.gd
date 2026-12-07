@@ -15,6 +15,7 @@ func _ready() -> void:
 	theme = UIKit.theme()
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	UIKit.background(self)
+	UIKit.apply_safe_area(self)
 	Ads.hide_banner()
 	var m := MarginContainer.new()
 	m.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
