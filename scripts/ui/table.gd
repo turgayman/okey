@@ -267,6 +267,7 @@ func _layout() -> void:
 	for rel in 4:
 		spots[rel].position = spot_pos[rel]
 		spots[rel].size = spot_size
+		spots[rel].modulate = Color.WHITE
 		spot_tiles[rel].size = ts
 		spot_tiles[rel].position = Vector2(8, 8)
 	# Deste + gösterge
@@ -296,26 +297,35 @@ func _layout() -> void:
 		var side_top := play_top + 66.0
 		panels[3].position = Vector2(18, side_top)
 		panels[1].position = Vector2(W - panels[1].size.x - 18, side_top)
-		var lcol := maxf(panels[3].size.x, ssz.x * 2.0 + 8.0)
-		var rcol := maxf(panels[1].size.x, ssz.x * 2.0 + 8.0)
+		var lcol := maxf(panels[3].size.x, ssz.x)
+		var rcol := maxf(panels[1].size.x, ssz.x)
 		var sy := side_top + maxf(panels[3].size.y, panels[1].size.y) + 8.0
-		# sol: [sol oyuncunun attığı (alınacak)] [üsttekinin attığı]; sağ: [sağdakinin attığı] [benim attığım]
-		var spos101 := [Vector2(W - 18 - ssz.x, sy), Vector2(W - 18 - ssz.x * 2.0 - 8.0, sy),
-			Vector2(18 + ssz.x + 8.0, sy), Vector2(18, sy)]
+		pile_view.position = Vector2(W / 2.0 - p2w / 2.0 - 22.0 - sts.x, ty2)
+		indicator_view.position = Vector2(W / 2.0 + p2w / 2.0 + 22.0, ty2)
+		# Her atılan taş, atan ile alacak oyuncunun arasında durur:
+		# sol oyuncunun altında: onun bana attığı (alacağım) • sağ oyuncunun altında: benim ona attığım
+		# üstte solda: üsttekinin sol oyuncuya attığı • üstte sağda: sağ oyuncunun üsttekine attığı
+		# üstteki ikisi beni ilgilendirmez: daha küçük ve soluk
+		var sts_s := (sts * 0.78).floor()
+		var ssz_s := sts_s + Vector2(10, 10)
+		var spos101 := [Vector2(panels[1].position.x + panels[1].size.x / 2.0 - ssz.x / 2.0, sy),
+			Vector2(indicator_view.position.x + sts.x + 44.0, ty2),
+			Vector2(pile_view.position.x - 44.0 - ssz_s.x, ty2),
+			Vector2(panels[3].position.x + panels[3].size.x / 2.0 - ssz.x / 2.0, sy)]
 		for rel in 4:
+			var small := rel == 1 or rel == 2
 			spots[rel].position = spos101[rel]
-			spots[rel].size = ssz
-			spot_tiles[rel].size = sts
-			spot_tiles[rel].position = Vector2(6, 6)
+			spots[rel].size = ssz_s if small else ssz
+			spots[rel].modulate = Color(1, 1, 1, 0.8) if small else Color.WHITE
+			spot_tiles[rel].size = sts_s if small else sts
+			spot_tiles[rel].position = Vector2(5, 5) if small else Vector2(6, 6)
 		pile_view.size = sts
 		for c in pile_view.get_children():
 			if c is TileView:
 				c.size = sts
 		pile_label.position = Vector2(-10, sts.y + 2)
 		pile_label.size = Vector2(sts.x + 20, 24)
-		pile_view.position = Vector2(W / 2.0 - p2w / 2.0 - 22.0 - sts.x, ty2)
 		indicator_view.size = sts
-		indicator_view.position = Vector2(W / 2.0 + p2w / 2.0 + 22.0, ty2)
 		il.position = indicator_view.position + Vector2(-20, sts.y + 2)
 		il.size = Vector2(sts.x + 40, 24)
 		var mx0 := 18.0 + lcol + 14.0
