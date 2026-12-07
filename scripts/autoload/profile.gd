@@ -21,6 +21,8 @@ var server_url := "ws://127.0.0.1:9080"
 var bot_level := 1
 var bot_speed := 1.0
 var game_points := 20
+var game_mode := "okey"  # "okey" / "101"
+var rounds_101 := 7
 var last_daily_day := -1
 var last_wheel_day := -1
 var xp := 0
@@ -51,6 +53,8 @@ func load_profile() -> void:
 	bot_level = cfg.get_value("s", "bot_level", 1)
 	bot_speed = cfg.get_value("s", "bot_speed", 1.0)
 	game_points = cfg.get_value("s", "game_points", 20)
+	game_mode = str(cfg.get_value("s", "game_mode", "okey"))
+	rounds_101 = int(cfg.get_value("s", "rounds_101", 7))
 	last_daily_day = cfg.get_value("p", "last_daily_day", -1)
 	last_wheel_day = cfg.get_value("p", "last_wheel_day", -1)
 	xp = cfg.get_value("p", "xp", 0)
@@ -76,6 +80,8 @@ func save_profile() -> void:
 	cfg.set_value("s", "bot_level", bot_level)
 	cfg.set_value("s", "bot_speed", bot_speed)
 	cfg.set_value("s", "game_points", game_points)
+	cfg.set_value("s", "game_mode", game_mode)
+	cfg.set_value("s", "rounds_101", rounds_101)
 	cfg.save(SAVE_PATH)
 	changed.emit()
 

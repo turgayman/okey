@@ -10,6 +10,8 @@ const SALONS := [
 ]
 const POINT_OPTIONS := [20, 16, 10, 6]
 const POINT_NAMES := ["Uzun (20 puan)", "Normal (16 puan)", "Kısa (10 puan)", "Çok kısa (6 puan)"]
+const ROUND_OPTIONS := [9, 7, 5, 3]
+const ROUND_NAMES := ["Uzun (9 el)", "Normal (7 el)", "Kısa (5 el)", "Çok kısa (3 el)"]
 
 var coin_pill: PanelContainer
 var name_label: Label
@@ -21,6 +23,7 @@ var wheel_btn: Button
 var free_btn: Button
 var _wheel_dot: Control
 var _mid: Control
+var _mode_btns: Array = []
 var _nav: Control
 
 
@@ -207,11 +210,28 @@ func _build() -> void:
 	free_btn.pressed.connect(_on_free_chips)
 	lc.add_child(free_btn)
 
+	var right := VBoxContainer.new()
+	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right.add_theme_constant_override("separation", 6)
+	mid.add_child(right)
+	# Oyun türü: OKEY / 101
+	var tabs := HBoxContainer.new()
+	tabs.alignment = BoxContainer.ALIGNMENT_CENTER
+	tabs.add_theme_constant_override("separation", 10)
+	right.add_child(tabs)
+	for m in [["okey", "OKEY"], ["101", "101 OKEY"]]:
+		var tb := UIKit.button(m[1], "wood", 26, Vector2(230, 58))
+		tb.add_theme_font_override("font", UIKit.font_black)
+		tb.set_meta("mode", m[0])
+		tb.pressed.connect(_set_mode.bind(m[0]))
+		tabs.add_child(tb)
+		_mode_btns.append(tb)
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
-	mid.add_child(scroll)
+	right.add_child(scroll)
 	var sm := MarginContainer.new()
 	sm.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	sm.add_theme_constant_override("margin_right", 22)
@@ -223,6 +243,7 @@ func _build() -> void:
 	sm.add_child(salon_box)
 	for s in SALONS:
 		salon_box.add_child(_salon_card(s))
+	_update_mode_tabs()
 
 	# ---- Alt menü
 	var nav := HBoxContainer.new()
@@ -343,6 +364,26 @@ func _refresh() -> void:
 
 
 # ------------------------------------------------------------------ Oyun başlatma
+func _set_mode(m: String) -> void:
+	if Profile.game_mode == m:
+		return
+	Profile.game_mode = m
+	Profile.save_profile()
+	Sfx.play("click")
+	_update_mode_tabs()
+
+
+func _update_mode_tabs() -> void:
+	for tb in _mode_btns:
+		var on: bool = str(tb.get_meta("mode")) == Profile.game_mode
+		var st := "orange" if on else "wood"
+		tb.add_theme_stylebox_override("normal", UIKit.btn_style(st))
+		tb.add_theme_stylebox_override("hover", UIKit.btn_style(st, 1.1))
+		tb.add_theme_stylebox_override("pressed", UIKit.btn_style(st, 0.9, 3))
+		tb.add_theme_stylebox_override("focus", UIKit.btn_style(st))
+		tb.modulate = Color.WHITE if on else Color(0.85, 0.85, 0.85)
+
+
 func _start_salon(s: Dictionary, points: int) -> void:
 	var bet := int(s.bet)
 	if not Profile.spend_coins(bet):
@@ -353,6 +394,8 @@ func _start_salon(s: Dictionary, points: int) -> void:
 		"points": points,
 		"turn_time": 0,
 		"bot_speed": Profile.bot_speed,
+		"mode": Profile.game_mode,
+		"rounds": Profile.rounds_101 if Profile.game_mode == "101" else 0,
 	}, bet)
 	get_tree().change_scene_to_file("res://scenes/table.tscn")
 
@@ -396,7 +439,7 @@ func _on_salon(s: Dictionary) -> void:
 	if Profile.coins < int(s.bet):
 		_no_chips()
 		return
-	var v := UIKit.modal(self, "%s SALONU" % s.name, 580)
+	var v := UIKit.modal(self, "%s SALONU%s" % [s.name, " • 101" if Profile.game_mode == "101" else ""], 580)
 	var info := HBoxContainer.new()
 	info.alignment = BoxContainer.ALIGNMENT_CENTER
 	info.add_theme_constant_override("separation", 10)
@@ -408,9 +451,12 @@ func _on_salon(s: Dictionary) -> void:
 		18, Color(1, 1, 1, 0.75), HORIZONTAL_ALIGNMENT_CENTER)
 	prize.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(prize)
+	var is101 := Profile.game_mode == "101"
 	var pidx := maxi(0, POINT_OPTIONS.find(Profile.game_points))
-	var points := UIKit.option(POINT_NAMES, pidx)
-	v.add_child(UIKit.row("Oyun süresi", points))
+	if is101:
+		pidx = maxi(0, ROUND_OPTIONS.find(Profile.rounds_101))
+	var points := UIKit.option(ROUND_NAMES if is101 else POINT_NAMES, pidx)
+	v.add_child(UIKit.row("Oyun: %s" % ("101 Okey" if is101 else "Okey"), points))
 	var speeds := [0.6, 1.0, 1.8]
 	var speed_idx := 1
 	for i in speeds.size():
@@ -422,7 +468,10 @@ func _on_salon(s: Dictionary) -> void:
 	start.add_theme_constant_override("icon_max_width", 34)
 	v.add_child(start)
 	start.pressed.connect(func():
-		Profile.game_points = POINT_OPTIONS[points.selected]
+		if is101:
+			Profile.rounds_101 = ROUND_OPTIONS[points.selected]
+		else:
+			Profile.game_points = POINT_OPTIONS[points.selected]
 		Profile.bot_speed = speeds[speed.selected]
 		Profile.save_profile()
 		_start_salon(s, Profile.game_points))

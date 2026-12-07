@@ -44,6 +44,36 @@ func _ready() -> void:
 				"hands": [], "scores": [18, 8, 12, 14] if win else [12, 8, 18, 14],
 				"standings": [0, 3, 2, 1] if win else [2, 3, 0, 1],
 				"names": ["Sen", "Ahmet", "Zeynep", "Kemal"], "indicator": 5, "okey": [0, 7], "next_in": 9.0})
+		"t101", "t101b":
+			Session.start_offline({"bot_level": 1, "points": 20, "turn_time": 1 if shot == "t101" else 0,
+				"bot_speed": 8.0, "mode": "101", "rounds": 5}, 0)
+			get_tree().change_scene_to_file.call_deferred("res://scenes/table.tscn")
+		"t101open":
+			Session.start_offline({"bot_level": 1, "points": 20, "turn_time": 0,
+				"bot_speed": 0.05, "mode": "101", "rounds": 5}, 0)
+			get_tree().change_scene_to_file.call_deferred("res://scenes/table.tscn")
+			await get_tree().create_timer(0.8).timeout
+			var room: Room = Session.local_room
+			var g: Game101 = room.game
+			var t2 := func(c, n, k = 0): return k * 52 + c * 13 + n - 1
+			g.okey = Vector2i(3, 9)
+			g.hands[0] = [t2.call(0, 10), t2.call(0, 11), t2.call(0, 12), t2.call(0, 13),
+				t2.call(1, 9), t2.call(2, 9), t2.call(0, 9),
+				t2.call(2, 11), t2.call(2, 12), t2.call(2, 13),
+				t2.call(1, 2), t2.call(1, 5), t2.call(3, 3), t2.call(2, 4), t2.call(0, 1), t2.call(3, 7),
+				t2.call(1, 7), t2.call(0, 6), t2.call(2, 1), t2.call(3, 12), t2.call(1, 13)]
+			g.melds = [{"owner": 2, "type": "run", "tiles": [t2.call(1, 3, 1), t2.call(1, 4), t2.call(1, 5, 1), t2.call(1, 6)],
+					"vals": [[1, 3], [1, 4], [1, 5], [1, 6]]},
+				{"owner": 2, "type": "set", "tiles": [t2.call(0, 8), t2.call(2, 8), t2.call(3, 8)], "vals": [[0, 8], [2, 8], [3, 8]]}]
+			g.opened[2] = true
+			g.open_kind[2] = "sets"
+			g.current = 0
+			g.phase = OkeyGame.Phase.DISCARD
+			room._send_state(0, {"type": "deal"})
+		"menu101":
+			OS.set_environment("OKEY_NO_POPUPS", "1")
+			Profile.game_mode = "101"
+			get_tree().change_scene_to_file.call_deferred("res://scenes/main_menu.tscn")
 		"table", "table2":
 			Session.start_offline({"bot_level": 1, "points": 20, "turn_time": 0,
 				"bot_speed": 6.0 if shot == "table2" else 1.0}, 0)

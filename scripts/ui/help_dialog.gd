@@ -36,11 +36,50 @@ Bir oyuncunun puanı 0'a düştüğünde oyun biter; en yüksek puanlı oyuncu k
 """
 
 
+const RULES_101 := """[b]101 Okey'de amaç[/b]
+Elini en az [color=#f2c14e]101 puanlık[/color] per ve serilerle açmak, sonra taşlarını masaya indirip işleyerek elindeki son taşı atmak. Oyun belirli sayıda el sürer; [b]en düşük puanlı oyuncu kazanır[/b] (puan cezadır).
+
+[b]Dağıtım[/b]
+Herkese 21 taş, dağıtana 22 taş verilir. Gösterge ve okey normal okeydeki gibidir.
+
+[b]El açmak[/b]
+• Istakanda dizdiğin geçerli per ve serilerin taş değerleri toplamı en az 101 olmalı (okey, yerine geçtiği taşın değerini alır).
+• Ya da en az [b]5 çift[/b] ile çiftten açabilirsin.
+• Açarken elinde atmak için en az bir taş kalmalı.
+• Grupları aralarında boşluk bırakarak diz; sayaç "Per: 87 / 101" gibi gösterir. 101'e ulaşınca "EL AÇ" düğmesi çıkar. "Seri Diz" en yüksek puanlı dizilimi yapar.
+
+[b]Açtıktan sonra[/b]
+• Yeni per/seri indirebilir (çiftten açan yalnızca çift indirir).
+• Masadaki herhangi bir pere taş [b]işleyebilirsin[/b]: taşı pere sürükle ya da taşı seçip pere dokun.
+• Perdeki okeyin yerine o taşın kendisini koyarsan okeyi alırsın.
+
+[b]Cezalar (+101)[/b]
+• Soldan aldığın taşı aynı el kullanmazsan (açmaz ya da işlemezsen).
+• Masadaki bir pere işlenebilecek (işlek) taşı atarsan.
+
+[b]El sonu puanları[/b]
+• Bitiren: -101 (okey atarak bitirirse -202; aynı el açıp bitirirse, yani elden bitirirse bir kat daha).
+• Elini açamayan: +202 (bitiriş katlıysa o da katlanır).
+• Elini açan: elinde kalan taşların toplamı (okey elde kalırsa 101). Çiftten açanın cezası iki katıdır.
+• Deste biterse kimse bitirmemiş sayılır: açanlar elindeki taşları, açamayanlar 202 yazar.
+"""
+
+
 static func show_rules(parent: Control) -> void:
 	var v := UIKit.modal(parent, "Nasıl Oynanır?", 820)
+	var tabs := HBoxContainer.new()
+	tabs.alignment = BoxContainer.ALIGNMENT_CENTER
+	tabs.add_theme_constant_override("separation", 10)
+	v.add_child(tabs)
 	var rt := RichTextLabel.new()
 	rt.bbcode_enabled = true
-	rt.text = RULES
+	rt.text = RULES_101 if Profile.game_mode == "101" else RULES
+	for m in [["Okey", RULES], ["101 Okey", RULES_101]]:
+		var tb := UIKit.button(m[0], "wood", 20, Vector2(180, 50))
+		tb.pressed.connect(func():
+			rt.text = m[1]
+			rt.scroll_to_line(0))
+		tabs.add_child(tb)
 	rt.custom_minimum_size = Vector2(760, 440)
 	rt.add_theme_font_size_override("normal_font_size", 19)
 	rt.add_theme_font_size_override("bold_font_size", 21)

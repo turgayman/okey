@@ -285,7 +285,8 @@ func _game_over_card() -> void:
 func _floater(pos: Vector2, delta: int) -> void:
 	if delta == 0:
 		return
-	var l := UIKit.title("%+d" % delta, 40, Color("ff5a4a") if delta < 0 else UIKit.GOLD)
+	var bad := delta > 0 if bool(data.get("low_good", false)) else delta < 0
+	var l := UIKit.title("%+d" % delta, 40, Color("ff5a4a") if bad else UIKit.GOLD)
 	l.size = Vector2(160, 50)
 	l.position = pos - Vector2(80, 25)
 	l.pivot_offset = Vector2(80, 25)

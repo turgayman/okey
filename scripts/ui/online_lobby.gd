@@ -218,7 +218,7 @@ func _on_connected() -> void:
 	Session.begin_online()
 	if Net.role == Net.Role.HOST:
 		Session.send({"t": "create", "name": "%s'in Masası" % Profile.player_name,
-			"settings": {"turn_time": 30, "bot_level": Profile.bot_level}})
+			"settings": {"turn_time": 30, "bot_level": Profile.bot_level, "mode": Profile.game_mode}})
 
 
 func _on_failed() -> void:
@@ -235,7 +235,7 @@ func _show_rooms() -> void:
 	bar.add_theme_constant_override("separation", 12)
 	content.add_child(bar)
 	var quick := UIKit.button("Hızlı Oyun", Color("2f8f57"), 24, Vector2(220, 60))
-	quick.pressed.connect(func(): Session.send({"t": "quick"}))
+	quick.pressed.connect(func(): Session.send({"t": "quick", "mode": Profile.game_mode}))
 	bar.add_child(quick)
 	var create := UIKit.button("Masa Oluştur", Color("2f6fd6"), 24, Vector2(220, 60))
 	create.pressed.connect(_create_dialog)
@@ -275,7 +275,10 @@ func _fill_rooms() -> void:
 		var nm := UIKit.label(str(r.name) + lock, 23)
 		nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		h.add_child(nm)
-		h.add_child(UIKit.label("%d puan • %d sn" % [int(r.points), int(r.turn_time)], 19, Color(1, 1, 1, 0.7)))
+		var rinfo := "%d puan • %d sn" % [int(r.points), int(r.turn_time)]
+		if str(r.get("mode", "okey")) == "101":
+			rinfo = "101 Okey • %d el • %d sn" % [int(r.get("rounds", 0)) if int(r.get("rounds", 0)) > 0 else 7, int(r.turn_time)]
+		h.add_child(UIKit.label(rinfo, 19, Color(1, 1, 1, 0.7)))
 		h.add_child(UIKit.label("%d/4 oyuncu" % int(r.humans), 21, UIKit.GOLD))
 		h.add_child(UIKit.label("Oynanıyor" if r.started else "Bekliyor", 19,
 			Color("ffb36b") if r.started else Color("8cf0a8")))
@@ -321,9 +324,12 @@ func _create_dialog() -> void:
 	pw.max_length = 16
 	pw.custom_minimum_size = Vector2(0, 50)
 	v.add_child(UIKit.row("Şifre", pw))
+	var gm := UIKit.option(["Okey", "101 Okey"], 1 if Profile.game_mode == "101" else 0)
+	v.add_child(UIKit.row("Oyun", gm))
 	var pts := [20, 16, 10]
-	var points := UIKit.option(["20 puan", "16 puan", "10 puan"], 0)
-	v.add_child(UIKit.row("Başlangıç puanı", points))
+	var rnds := [9, 7, 5, 3]
+	var points := UIKit.option(["20 puan / 9 el", "16 puan / 7 el", "10 puan / 5 el", "6 puan / 3 el"], 0)
+	v.add_child(UIKit.row("Süre (Okey/101)", points))
 	var times := [15, 25, 40]
 	var tt := UIKit.option(["15 sn", "25 sn", "40 sn"], 1)
 	v.add_child(UIKit.row("Hamle süresi", tt))
@@ -339,8 +345,9 @@ func _create_dialog() -> void:
 	ok.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	ok.pressed.connect(func():
 		Session.send({"t": "create", "name": nm.text, "password": pw.text,
-			"settings": {"points": pts[points.selected], "turn_time": times[tt.selected],
-				"bot_level": lvl.selected}})
+			"settings": {"points": [20, 16, 10, 6][points.selected], "turn_time": times[tt.selected],
+				"bot_level": lvl.selected, "mode": "101" if gm.selected == 1 else "okey",
+				"rounds": rnds[points.selected] if gm.selected == 1 else 0}})
 		UIKit.close_modal(v))
 	h.add_child(ok)
 	v.add_child(h)

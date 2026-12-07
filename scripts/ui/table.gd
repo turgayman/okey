@@ -37,6 +37,14 @@ var _rounds_played := 0
 var _status_y := 400.0
 var _cinematic: RoundCinematic = null
 var _round_end_ms := 0
+# 101
+var is101 := false
+var meld_area: MeldArea
+var btn_open: Button
+var open_hint: Label
+var _open_groups: Array = []
+var _open_action := ""
+var _melds_sig := ""
 
 
 func _ready() -> void:
@@ -118,6 +126,11 @@ func _build() -> void:
 	ind_label.name = "IndLabel"
 	add_child(ind_label)
 
+	meld_area = MeldArea.new()
+	meld_area.visible = false
+	meld_area.meld_tapped.connect(_on_meld_tapped)
+	add_child(meld_area)
+
 	status_label = UIKit.shadowed(UIKit.label("", 22, UIKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER), 5)
 	status_label.add_theme_font_override("font", UIKit.font_bold)
 	var sbx := UIKit.box(Color(0, 0, 0, 0.42), 22)
@@ -135,6 +148,7 @@ func _build() -> void:
 	rack.drop_handler = _on_rack_drop
 	rack.tile_double_tapped.connect(_on_tile_double_tapped)
 	rack.layout_changed.connect(_update_finish_hint)
+	rack.selection_changed.connect(_on_rack_selection)
 	add_child(rack)
 
 	btn_sort = UIKit.button("Seri Diz", "wood", 19, Vector2(110, 50))
@@ -157,6 +171,21 @@ func _build() -> void:
 	btn_finish.pressed.connect(_on_finish_pressed)
 	btn_finish.visible = false
 	add_child(btn_finish)
+	btn_open = UIKit.button("EL AÇ", Color("2f8f57"), 24, Vector2(200, 64))
+	btn_open.pressed.connect(_on_open_pressed)
+	btn_open.visible = false
+	add_child(btn_open)
+	open_hint = UIKit.shadowed(UIKit.label("", 17, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER), 4)
+	open_hint.add_theme_font_override("font", UIKit.font_bold)
+	var ohb := UIKit.box(Color(0, 0, 0, 0.5), 14)
+	ohb.content_margin_left = 10
+	ohb.content_margin_right = 10
+	ohb.content_margin_top = 3
+	ohb.content_margin_bottom = 4
+	open_hint.add_theme_stylebox_override("normal", ohb)
+	open_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	open_hint.visible = false
+	add_child(open_hint)
 
 	overlay_layer = Control.new()
 	overlay_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -191,6 +220,10 @@ func _layout() -> void:
 	btn_finish.size = Vector2(colw, 64)
 	btn_indicator.position = Vector2(W - 12.0 - colw, by0 - 72.0 - (72.0 if btn_finish.visible else 0.0))
 	btn_indicator.size = Vector2(colw, 64)
+	btn_open.position = Vector2(W - 12.0 - colw, by0 - 72.0)
+	btn_open.size = Vector2(colw, 64)
+	open_hint.size = Vector2(colw, 28)
+	open_hint.position = Vector2(W - 12.0 - colw, by0 - 72.0 - 34.0)
 
 	var menu_btn: Control = get_node("MenuBtn")
 	var chat_btn: Control = get_node("ChatBtn")
@@ -240,6 +273,21 @@ func _layout() -> void:
 	il.position = indicator_view.position + Vector2(-20, ts.y + 4)
 	il.size = Vector2(ts.x + 40, 24)
 	_status_y = cy + ts.y + 40.0
+	meld_area.visible = is101
+	if is101:
+		# 101: deste ve gösterge üst oyuncunun iki yanında; ortası açılan perlere ayrılır
+		var p2w: float = panels[2].size.x
+		var ty2 := play_top + 6.0
+		pile_view.position = Vector2(W / 2.0 - p2w / 2.0 - 18.0 - ts.x, ty2)
+		indicator_view.position = Vector2(W / 2.0 + p2w / 2.0 + 18.0, ty2)
+		il.position = indicator_view.position + Vector2(-20, ts.y + 2)
+		var mx0 := lx + spot_size.x + 12.0
+		var mx1 := rx - 12.0
+		var my0 := ty2 + ts.y + 30.0
+		var my1 := rack.position.y - 52.0
+		meld_area.position = Vector2(mx0, my0)
+		meld_area.size = Vector2(maxf(mx1 - mx0, 100.0), maxf(my1 - my0, 60.0))
+		_status_y = rack.position.y - 44.0
 	_place_labels()
 
 
@@ -287,6 +335,13 @@ func _on_message(msg: Dictionary) -> void:
 			rack._relayout(true)
 		"toast":
 			UIKit.toast(self, str(msg.get("text", "")))
+		"penalty":
+			var ps := int(msg.get("seat", -1))
+			if ps >= 0 and not state.is_empty():
+				(panels[_rel(ps)] as PlayerPanel).show_bubble("+101 ceza!")
+				if ps == my_seat:
+					Sfx.play("error")
+					Sfx.vibrate(80)
 		"chat":
 			_on_chat_message(msg)
 		"disconnected":
@@ -303,12 +358,18 @@ func _apply_state(view: Dictionary, event: Dictionary) -> void:
 	var first := state.is_empty()
 	state = view
 	my_seat = int(view.seat)
+	var was101 := is101
+	is101 = str(view.get("mode", "okey")) == "101"
+	if is101 != was101:
+		_layout()
 	okey = Vector2i(int(view.okey[0]), int(view.okey[1]))
 	var etype := str(event.get("type", ""))
 	var eseat := int(event.get("seat", -1))
 	if etype == "deal" or first:
 		_close_round_overlay()
 		rack.clear()
+		meld_area.reset()
+		_melds_sig = ""
 		rack.set_okey(okey)
 		rack.set_hand(view.hand)
 		_auto_sort.call_deferred(false)
@@ -342,10 +403,20 @@ func _apply_state(view: Dictionary, event: Dictionary) -> void:
 				_fly(-1, false, pile_view.global_position, _panel_center(rel) - _tile_size() / 2.0, Callable())
 			"indicator":
 				_show_indicator_flash(rel)
+			"meld":
+				Sfx.play("tile")
+				var acts: Array = event.get("acts", [])
+				if acts.has("open"):
+					(panels[rel] as PlayerPanel).show_bubble("Elimi açtım!")
 	elif eseat == my_seat and etype == "discard":
 		Sfx.play("discard")
 	elif eseat == my_seat and etype == "indicator":
 		_show_indicator_flash(0)
+	elif eseat == my_seat and etype == "meld":
+		Sfx.play("tile")
+		rack.select(-1)
+	if is101 and eseat == my_seat and etype == "take":
+		UIKit.toast(self, "Aldığın taşı bu el kullanmalısın (aç ya da işle)!", UIKit.GOLD)
 	_refresh(defer_spot)
 	if int(view.current) == my_seat and int(view.phase) == OkeyGame.Phase.DRAW and etype != "sync" \
 			and etype != "deal" and eseat != my_seat:
@@ -364,6 +435,8 @@ func _refresh(defer_spot: int = -1) -> void:
 		var p: PlayerPanel = panels[rel]
 		p.set_player(names[s], int(state.avatars[s]), bool(state.bots[s]))
 		p.set_info(int(state.scores[s]), int(state.counts[s]) if rel != 0 else -1, s == int(state.dealer))
+		if is101 and bool(state.opened[s]):
+			p.info_label.text += " • Açtı"
 		p.set_active(s == cur and (phase == OkeyGame.Phase.DRAW or phase == OkeyGame.Phase.DISCARD))
 		if rel != defer_spot:
 			_update_spot(rel)
@@ -380,7 +453,20 @@ func _refresh(defer_spot: int = -1) -> void:
 	info_label.text = "%s   •   Okey: %s" % [round_txt, okey_name]
 	# durum metni
 	var my_turn := cur == my_seat
-	if phase == OkeyGame.Phase.DRAW and my_turn:
+	if is101:
+		var sig := var_to_str(state.melds)
+		if sig != _melds_sig:
+			_melds_sig = sig
+			meld_area.set_data(state.melds, names, my_seat, okey)
+	if is101 and phase == OkeyGame.Phase.DISCARD and my_turn:
+		var tk := int(state.get("taken", -1))
+		if tk >= 0 and (state.hand as Array).has(tk):
+			status_label.text = "Soldan aldığın taşı kullan: aç ya da işle!"
+		elif not bool(state.opened[my_seat]):
+			status_label.text = "Elini aç (101 puan / 5 çift) ya da taş at"
+		else:
+			status_label.text = "Per indir, taş işle ya da taş at"
+	elif phase == OkeyGame.Phase.DRAW and my_turn:
 		status_label.text = "Sıra sende: Ortadan veya soldan taş çek"
 	elif phase == OkeyGame.Phase.DISCARD and my_turn:
 		status_label.text = "Bir taş at (sağdaki yere sürükle)"
@@ -515,6 +601,11 @@ func _on_rack_drop(tile_id: int, gpos: Vector2) -> bool:
 	if spots[0].get_global_rect().grow(30).has_point(gpos):
 		_discard(tile_id)
 		return true
+	if is101:
+		var mi := meld_area.meld_at_global(gpos)
+		if mi >= 0:
+			return _try_add(tile_id, mi)
+		return false
 	var pile_rect := Rect2(pile_view.global_position, _tile_size()).grow(30)
 	if pile_rect.has_point(gpos):
 		return _try_finish(tile_id)
@@ -526,7 +617,13 @@ func _on_tile_double_tapped(tile_id: int) -> void:
 		_discard(tile_id)
 
 
-func _discard(tile_id: int) -> void:
+func _discard(tile_id: int, confirmed: bool = false) -> void:
+	if is101 and not confirmed:
+		var warn := _discard_warning(tile_id)
+		if warn != "":
+			rack._relayout(true)
+			_confirm(warn, "Yine de At", func(): _discard(tile_id, true))
+			return
 	if rack.views.has(tile_id):
 		var v: TileView = rack.views[tile_id]
 		var tw := v.create_tween()
@@ -553,6 +650,11 @@ func _on_finish_pressed() -> void:
 
 func _update_finish_hint() -> void:
 	_finish_tile = -1
+	if is101:
+		_update_open_ui()
+		return
+	btn_open.visible = false
+	open_hint.visible = false
 	if not _is_my_turn(OkeyGame.Phase.DISCARD) or not Profile.auto_finish_hint:
 		btn_finish.visible = false
 		return
@@ -593,6 +695,12 @@ func _auto_sort(sound: bool = true) -> void:
 	var ids := rack.hand_ids()
 	if ids.is_empty():
 		return
+	if is101:
+		var b := Rules101.best_melds(ids, okey)
+		rack.arrange(b.groups, b.leftover)
+		if sound:
+			Sfx.play("tile")
+		return
 	var arr := OkeyRules.best_arrangement(ids, okey)
 	# Kullanılmayan okeyleri en sona koy
 	rack.arrange(arr.groups, arr.leftover)
@@ -604,10 +712,144 @@ func _auto_pairs() -> void:
 	var ids := rack.hand_ids()
 	if ids.is_empty():
 		return
-	var r := OkeyRules.best_pairs(ids, okey)
+	var r := Rules101.best_pairs(ids, okey) if is101 else OkeyRules.best_pairs(ids, okey)
 	# Çiftleri yan yana, aralarında boşlukla diz
 	rack.arrange(r.pairs, r.leftover)
 	Sfx.play("tile")
+
+
+# ------------------------------------------------------------------ 101
+func _update_open_ui() -> void:
+	btn_finish.visible = false
+	_open_groups = []
+	_open_action = ""
+	if state.is_empty() or not state.has("opened"):
+		btn_open.visible = false
+		open_hint.visible = false
+		return
+	var opened := bool(state.opened[my_seat])
+	var kind := str(state.open_kind[my_seat])
+	var hand_n := rack.hand_ids().size()
+	var sets: Array = []
+	var pairs: Array = []
+	var pts := 0
+	var used := 0
+	var pused := 0
+	for g in rack.groups():
+		if g.size() >= 3:
+			var m := Rules101.make_meld(g, okey)
+			if not m.is_empty():
+				sets.append(g)
+				pts += Rules101.meld_points(m)
+				used += g.size()
+		elif g.size() == 2 and not Rules101.make_pair(g, okey).is_empty():
+			pairs.append(g)
+			pused += 2
+	var my_turn := _is_my_turn(OkeyGame.Phase.DISCARD)
+	var phase := int(state.phase)
+	var playing := phase == OkeyGame.Phase.DRAW or phase == OkeyGame.Phase.DISCARD
+	if not opened:
+		var t := "Per: %d / 101  •  Çift: %d / 5" % [pts, pairs.size()]
+		if (pts >= 101 and hand_n - used < 1) or (pairs.size() >= 5 and hand_n - pused < 1):
+			t = "Atmak için 1 taş boşta bırak"
+		open_hint.text = t
+		open_hint.visible = playing
+		open_hint.add_theme_color_override("font_color", UIKit.GOLD if pts >= 101 or pairs.size() >= 5 else Color.WHITE)
+		if my_turn and pts >= 101 and hand_n - used >= 1:
+			_open_action = "open"
+			_open_groups = sets
+			btn_open.text = "EL AÇ (%d)" % pts
+		elif my_turn and pairs.size() >= 5 and hand_n - pused >= 1:
+			_open_action = "open"
+			_open_groups = pairs
+			btn_open.text = "ÇİFT AÇ (%d)" % pairs.size()
+	else:
+		open_hint.text = "İşlemek için taşı pere sürükle"
+		open_hint.add_theme_color_override("font_color", Color.WHITE)
+		open_hint.visible = playing and my_turn
+		if my_turn and kind == "pairs" and not pairs.is_empty():
+			var keep: Array = pairs
+			if hand_n - pused < 1:
+				keep = pairs.slice(0, pairs.size() - 1)
+			if not keep.is_empty():
+				_open_action = "lay"
+				_open_groups = keep
+				btn_open.text = "ÇİFT İNDİR (%d)" % keep.size()
+		elif my_turn and kind == "sets" and not sets.is_empty():
+			var keep2: Array = sets
+			if hand_n - used < 1:
+				keep2 = sets.slice(0, sets.size() - 1)
+			if not keep2.is_empty():
+				_open_action = "lay"
+				_open_groups = keep2
+				btn_open.text = "PER İNDİR (%d)" % keep2.size()
+	btn_open.visible = _open_action != ""
+
+
+func _on_open_pressed() -> void:
+	if _open_action == "" or _open_groups.is_empty():
+		return
+	Session.send({"t": _open_action, "groups": _open_groups})
+
+
+func _on_rack_selection(id: int) -> void:
+	if not is101 or state.is_empty() or not state.has("melds"):
+		return
+	var idx: Array = []
+	if id >= 0 and bool(state.opened[my_seat]) and _is_my_turn(OkeyGame.Phase.DISCARD):
+		for i in (state.melds as Array).size():
+			if not Rules101.can_add(state.melds[i], id, okey).is_empty():
+				idx.append(i)
+	meld_area.set_highlight(idx)
+
+
+func _on_meld_tapped(i: int) -> void:
+	if _is_my_turn(OkeyGame.Phase.DISCARD) and rack.selected_id >= 0:
+		_try_add(rack.selected_id, i)
+
+
+func _try_add(tile: int, mi: int) -> bool:
+	if not bool(state.opened[my_seat]):
+		UIKit.toast(self, "İşlemek için önce elini açmalısın.", Color("ff8a80"))
+		Sfx.play("error")
+		return false
+	if mi >= (state.melds as Array).size() or Rules101.can_add(state.melds[mi], tile, okey).is_empty():
+		UIKit.toast(self, "Bu taş bu pere işlenmez.", Color("ff8a80"))
+		Sfx.play("error")
+		return false
+	Session.send({"t": "add", "tile": tile, "meld": mi})
+	return true
+
+
+func _discard_warning(tile_id: int) -> String:
+	var hand := rack.hand_ids()
+	var tk := int(state.get("taken", -1))
+	if tk >= 0 and hand.has(tk):
+		return "Soldan aldığın taşı kullanmadın.\nŞimdi taş atarsan 101 ceza yazılır."
+	if hand.size() > 1:
+		for m in state.get("melds", []):
+			if not Rules101.can_add(m, tile_id, okey).is_empty():
+				return "Bu taş masadaki bir pere işlenebilir (işlek taş).\nAtarsan 101 ceza yazılır."
+	return ""
+
+
+func _confirm(text: String, ok_text: String, on_ok: Callable) -> void:
+	var v := UIKit.modal(self, "Dikkat!", 560)
+	var l := UIKit.label(text, 21, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	v.add_child(l)
+	var h := HBoxContainer.new()
+	h.alignment = BoxContainer.ALIGNMENT_CENTER
+	h.add_theme_constant_override("separation", 16)
+	var no := UIKit.button("Vazgeç", Color("2f8f57"), 22, Vector2(180, 56))
+	no.pressed.connect(func(): UIKit.close_modal(v))
+	h.add_child(no)
+	var yes := UIKit.button(ok_text, Color("a33b3b"), 22, Vector2(180, 56))
+	yes.pressed.connect(func():
+		UIKit.close_modal(v)
+		on_ok.call())
+	h.add_child(yes)
+	v.add_child(h)
 
 
 # ------------------------------------------------------------------ El sonu
@@ -647,13 +889,18 @@ func _play_cinematic(msg: Dictionary) -> void:
 	var winner := int(res.get("winner", -1))
 	var d := {"winner": winner >= 0, "i_won": winner == me, "shake_target": self,
 		"game_over": _game_over, "rank": int(msg.get("rank", 3)), "reward": int(msg.get("reward", 0))}
+	var m101 := str(res.get("mode", "")) == "101"
+	d.low_good = m101
 	if winner < 0:
 		d.title = "DESTE BİTTİ"
-		d.subtitle = "El berabere"
+		d.subtitle = "Açamayanlar 202 yazdı" if m101 else "El berabere"
 	else:
 		var pairs: bool = res.get("pairs", false)
 		var okf: bool = res.get("okey_finish", false)
 		d.title = "ÇİFTTEN OKEYLE BİTTİ!" if pairs and okf else ("ÇİFTTEN BİTTİ!" if pairs else ("OKEY ATARAK BİTTİ!" if okf else "EL BİTTİ!"))
+		if m101:
+			var elden: bool = res.get("elden", false)
+			d.title = "ELDEN OKEYLE BİTTİ!" if elden and okf else ("ELDEN BİTTİ!" if elden else ("OKEY ATARAK BİTTİ!" if okf else ("ÇİFTTEN BİTTİ!" if pairs else "EL BİTTİ!")))
 		d.subtitle = "Tebrikler, kazandın!" if winner == me else "%s kazandı" % names[winner]
 		var wp: PlayerPanel = panels[_rel(winner)]
 		d.from_pos = wp.position + wp.avatar_view.position + wp.avatar_view.size / 2.0
@@ -729,7 +976,18 @@ func _show_round_overlay(msg: Dictionary) -> void:
 	var v := UIKit.modal(self, title, 820)
 	_round_overlay = v
 	var head := ""
-	if winner < 0:
+	var m101 := str(res.get("mode", "")) == "101"
+	if m101:
+		if winner < 0:
+			head = "Deste bitti. Açanlar elindeki taşları, açamayanlar 202 yazdı."
+		else:
+			var how2 := "eli bitirdi"
+			if res.get("elden", false):
+				how2 = "elden bitirdi"
+			if res.get("okey_finish", false):
+				how2 += ", okey atarak"
+			head = "%s %s! (%+d)" % ["Sen" if winner == me else names[winner], how2, int(res.deltas[winner])]
+	elif winner < 0:
 		head = "Deste bitti, el berabere."
 	else:
 		var how := "eli bitirdi"
@@ -778,7 +1036,8 @@ func _show_round_overlay(msg: Dictionary) -> void:
 		grid.add_child(UIKit.label(nm, 22, col))
 		grid.add_child(UIKit.label("%d puan" % int(msg.scores[s]), 22, col))
 		var d := int(res.deltas[s]) if res.has("deltas") else 0
-		grid.add_child(UIKit.label(("%+d" % d) if d != 0 else "", 22, Color("ff8a80") if d < 0 else Color.WHITE))
+		var bad := d > 0 if m101 else d < 0
+		grid.add_child(UIKit.label(("%+d" % d) if d != 0 else "", 22, Color("ff8a80") if bad else Color("9be7a0")))
 	var cc := CenterContainer.new()
 	cc.add_child(grid)
 	v.add_child(cc)

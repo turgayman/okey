@@ -22,6 +22,7 @@ var settings := {
 	"bot_level": BotAI.Level.NORMAL,
 	"bot_speed": 1.0,
 	"bet": 0,
+	"mode": "okey",  # "okey" / "101"
 }
 
 ## seats[i] = {"name": String, "peer": int (0 = boş/bot), "bot": bool, "avatar": int}
@@ -96,7 +97,7 @@ func remove_player(peer: int) -> void:
 	if started:
 		# Oyun sürüyorsa yerine bot geçer
 		seats[i] = {"name": old_name + " (Bot)", "peer": 0, "bot": true, "avatar": seats[i].avatar}
-		bots[i] = BotAI.new(settings.bot_level)
+		bots[i] = _new_bot()
 	else:
 		seats[i] = null
 	if owner_peer == peer:
@@ -128,7 +129,17 @@ func fill_with_bots() -> void:
 				nm = pool.pop_back()
 			used[nm] = true
 			seats[i] = {"name": nm, "peer": 0, "bot": true, "avatar": rng.randi_range(0, 7)}
-			bots[i] = BotAI.new(settings.bot_level)
+			bots[i] = _new_bot()
+
+
+func is_101() -> bool:
+	return str(settings.get("mode", "okey")) == "101"
+
+
+func _new_bot() -> RefCounted:
+	if is_101():
+		return Bot101.new(int(settings.bot_level))
+	return BotAI.new(int(settings.bot_level))
 
 
 func info() -> Dictionary:
@@ -154,8 +165,11 @@ func start_game() -> void:
 	fill_with_bots()
 	started = true
 	auto_start_timer = -1.0
-	game = OkeyGame.new()
+	game = Game101.new() if is_101() else OkeyGame.new()
 	game.start_match(int(settings.points), int(settings.rounds))
+	for i in 4:
+		if seats[i].bot:
+			bots[i] = _new_bot()
 	broadcast_room()
 	_start_round()
 	changed.emit(self)
@@ -215,10 +229,12 @@ func _bot_step() -> void:
 	var s: int = game.current
 	if not seats[s].bot:
 		return
+	if bots[s] == null:
+		bots[s] = _new_bot()
+	if game is Game101:
+		_bot_step_101(s)
+		return
 	var bot: BotAI = bots[s]
-	if bot == null:
-		bot = BotAI.new(settings.bot_level)
-		bots[s] = bot
 	if game.can_show_indicator(s) and game.show_indicator(s) == "":
 		_broadcast_state({"type": "indicator", "seat": s, "tile": game.indicator})
 	if game.phase == OkeyGame.Phase.DRAW:
@@ -237,6 +253,49 @@ func _bot_step() -> void:
 		return
 	game.discard(s, d.tile)
 	_after_discard(s, d.tile)
+
+
+func _bot_step_101(s: int) -> void:
+	var g := game as Game101
+	var bot: Bot101 = bots[s]
+	if g.phase == OkeyGame.Phase.DRAW:
+		if bot.choose_take_discard(g, s):
+			var tile := g.takeable_discard(s)
+			g.take_discard(s)
+			_broadcast_state({"type": "take", "seat": s, "tile": tile})
+		else:
+			g.draw_from_pile(s)
+			_broadcast_state({"type": "draw", "seat": s})
+		_schedule()
+		return
+	var acts: Array = bot.play_melds(g, s)
+	if not acts.is_empty():
+		_broadcast_state({"type": "meld", "seat": s, "acts": acts})
+		_drain_events()
+	var tile2 := bot.choose_discard(g, s)
+	g.discard(s, tile2)
+	_drain_events()
+	_after_discard(s, tile2)
+
+
+## 101 olaylarını (açma, ceza) masaya duyur.
+func _drain_events() -> void:
+	if not (game is Game101):
+		return
+	var g := game as Game101
+	for e in g.events:
+		var nm: String = seats[int(e.seat)].name
+		match str(e.kind):
+			"open":
+				if e.pairs:
+					chat_system("%s %d çiftle elini açtı." % [nm, int(e.value)])
+				else:
+					chat_system("%s %d puanla elini açtı." % [nm, int(e.value)])
+			"penalty":
+				var why := "işlek taş attı" if str(e.why) == "islek" else "aldığı taşı kullanmadı"
+				chat_system("%s %s: +101 ceza!" % [nm, why])
+				_broadcast({"t": "penalty", "seat": int(e.seat), "why": str(e.why)})
+	g.events.clear()
 
 
 func _after_discard(s: int, tile: int) -> void:
@@ -258,6 +317,7 @@ func _on_turn_timeout() -> void:
 	var top := game.takeable_discard(s)
 	var count_before: int = game.discards[game.prev_seat(s)].size()
 	game.auto_play(s)
+	_drain_events()
 	if before_phase == OkeyGame.Phase.DRAW:
 		var took: bool = game.discards[game.prev_seat(s)].size() < count_before
 		_broadcast_state({"type": "take" if took else "draw", "seat": s, "tile": top if took else -1})
@@ -363,7 +423,30 @@ func handle_message(peer: int, msg: Dictionary) -> void:
 			var tile2 := int(msg.get("tile", -1))
 			err = game.discard(s, tile2)
 			if err == "":
+				_drain_events()
 				_after_discard(s, tile2)
+		"open", "lay":
+			if game is Game101:
+				var groups: Array = []
+				var raw = msg.get("groups", [])
+				if raw is Array:
+					for g in raw:
+						if g is Array:
+							var ids: Array = []
+							for x in g:
+								ids.append(int(x))
+							groups.append(ids)
+				var g101 := game as Game101
+				err = g101.open_hand(s, groups) if t == "open" else g101.lay(s, groups)
+				if err == "":
+					_broadcast_state({"type": "meld", "seat": s, "acts": [t]})
+					_drain_events()
+		"add":
+			if game is Game101:
+				err = (game as Game101).add_to_meld(s, int(msg.get("tile", -1)), int(msg.get("meld", -1)))
+				if err == "":
+					_broadcast_state({"type": "meld", "seat": s, "acts": ["add"]})
+					_drain_events()
 		"finish":
 			var tile3 := int(msg.get("tile", -1))
 			err = game.finish(s, tile3)
@@ -422,5 +505,5 @@ func _send_state(i: int, event: Dictionary) -> void:
 		view.bots.append(x.bot)
 	view["turn_left"] = _turn_timer if _turn_timer > 0.0 else -1.0
 	view["turn_total"] = float(settings.turn_time)
-	view["max_rounds"] = int(settings.rounds)
+	view["max_rounds"] = int(game.max_rounds)
 	_send_to_seat(i, {"t": "state", "view": view, "event": event})

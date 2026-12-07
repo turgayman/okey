@@ -6,3 +6,4 @@ cd "$(dirname "$0")/.."
 "$GODOT" --headless --path . --import >/dev/null 2>&1 || true
 "$GODOT" --headless --path . -s res://tests/test_rules.gd
 "$GODOT" --headless --path . -s res://tests/test_sim.gd
+"$GODOT" --headless --path . -s res://tests/test_101.gd

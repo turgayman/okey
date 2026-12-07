@@ -16,7 +16,7 @@ ayarları ben değiştirip yeni sürümü derlerim.
 
 ## 1. Test APK'sını telefona kurmak
 
-1. `OkeySalonu-v1.0.4-test.apk` dosyasını telefonuna indir. Bilgisayara indirdiysen USB kablosuyla,
+1. `OkeySalonu-v1.1.0-test.apk` dosyasını telefonuna indir. Bilgisayara indirdiysen USB kablosuyla,
    Google Drive ile ya da kendine WhatsApp/Telegram'dan göndererek telefona atabilirsin.
 2. Telefonda dosyaya dokun.
 3. **"Bilinmeyen uygulamaları yükle"** uyarısı çıkarsa **Ayarlar**'a dokun ve dosyayı açtığın uygulama
@@ -27,6 +27,8 @@ ayarları ben değiştirip yeni sürümü derlerim.
 
 **Bu test sürümünde neler var:**
 - **Bilgisayara karşı oyun** tam çalışır: salonlar, HEMEN OYNA, günlük çark, seviye ve XP.
+- **İki oyun türü**: ana menünün üstündeki **OKEY / 101 OKEY** düğmesiyle seçilir. Salonlar, HEMEN OYNA ve
+  online hızlı oyun seçili türü açar. 101 kuralları *Kurallar* ekranında "101 Okey" sekmesinde.
 - **Yerel ağ (LAN)**: aynı Wi-Fi'daki iki telefon. Birinde *Yerel Ağ → Masa Kur*, diğerinde *Yerel Ağ* ekranında
   masa otomatik görünür.
 - **Reklamlar**: Google'ın **test reklamları** gösterilir ("Test Ad" yazar). Bunlara tıklamak güvenlidir.

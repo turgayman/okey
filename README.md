@@ -10,6 +10,10 @@ Godot Engine **4.7** ile yazılmış; **çevrimdışı (bilgisayara karşı)**, 
 
 - **Tam Okey kuralları:** 106 taş, gösterge/okey, sahte okey, per (grup), seri (12-13-1 dahil), çiftten bitirme,
   okey atarak bitirme, gösterge gösterme, deste bitince beraberlik.
+- **101 Okey modu:** ana menüden Okey / 101 seçimi. 21/22 taş, 101 puanla ya da 5 çiftle el açma, per indirme,
+  masadaki perlere taş işleme (perdeki okeyi alma), yandan alınan taşı kullanmama ve işlek taş atma cezası (+101),
+  bitiren -101 (okeyle / elden katlanır), açamayan +202, belirli el sayısı (3/5/7/9), en düşük puan kazanır.
+  101 botları, online/LAN masalarda da çalışır.
 - **Klasik 20 puan sistemi:** normal bitiş -2, okeyle -4, çiftten -4, çiftten okeyle -8, gösterge -1.
 - **Yapay zekâ:** Kolay / Orta / Zor botlar (en iyi per dizilimi arama, çift stratejisi, sağdaki oyuncuya taş
   vermeme, atılan taşları takip).
@@ -111,7 +115,8 @@ Eklenti sürümünü güncellerseniz ikilileri de aynı menüden yeniden indirin
 ## Testler
 
 ```bash
-GODOT=/yol/godot tests/run_tests.sh                       # kural testleri + 4 botlu maç simülasyonu
+GODOT=/yol/godot tests/run_tests.sh                       # kural testleri + Okey ve 101 bot simülasyonları
+godot --headless --path . res://tests/auto_client.tscn -- --offline --mode=101   # 101 çevrimdışı uçtan uca
 godot --headless --path . res://tests/auto_client.tscn -- --offline              # çevrimdışı uçtan uca
 godot --headless --path . res://tests/auto_client.tscn -- --url=ws://127.0.0.1:9080   # online uçtan uca
 godot --headless --path . res://tests/auto_client.tscn -- --host                  # LAN ev sahibi
@@ -120,9 +125,9 @@ godot --headless --path . res://tests/auto_client.tscn -- --host                
 ## Mesaj protokolü (özet)
 
 İstemci → sunucu: `hello, list, create, join, quick, leave_room, start, draw, take, discard, finish,
-indicator, chat, ready_next, sync`
+indicator, chat, ready_next, sync` ve 101 için `open, lay, add`
 
-Sunucu → istemci: `welcome, rooms, joined, room, state, round_end, chat, error, toast, left_room`
+Sunucu → istemci: `welcome, rooms, joined, room, state, round_end, chat, error, toast, left_room, penalty`
 
 `state` mesajı yalnızca o oyuncunun kendi elini, diğerlerinin taş sayılarını ve atılan taşları içerir.
 

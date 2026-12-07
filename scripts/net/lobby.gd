@@ -2,7 +2,7 @@
 class_name Lobby
 extends Node
 
-const PROTOCOL_VERSION := 1
+const PROTOCOL_VERSION := 2
 const MAX_ROOMS := 500
 const QUICK_START_DELAY := 15.0
 
@@ -72,6 +72,7 @@ func handle(peer: int, msg: Variant) -> void:
 			room.settings.rounds = clampi(int(st.get("rounds", 0)), 0, 20)
 			room.settings.turn_time = clampi(int(st.get("turn_time", 25)), 10, 60)
 			room.settings.bot_level = clampi(int(st.get("bot_level", 1)), 0, 2)
+			room.settings.mode = "101" if str(st.get("mode", "okey")) == "101" else "okey"
 			room.password = str(msg.get("password", "")).left(16)
 			room.is_private = room.password != ""
 			_join(peer, room)
@@ -91,18 +92,22 @@ func handle(peer: int, msg: Variant) -> void:
 			_join(peer, r)
 		"quick":
 			_leave_room(peer)
+			var qmode := "101" if str(msg.get("mode", "okey")) == "101" else "okey"
 			var target: Room = null
 			for r2 in rooms.values():
-				if not r2.started and not r2.is_private and r2.free_seat() >= 0:
+				if str(r2.settings.mode) == qmode and not r2.started and not r2.is_private and r2.free_seat() >= 0:
 					target = r2
 					break
 			if target == null:
 				for r3 in rooms.values():
-					if r3.started and not r3.is_private and r3.free_seat() >= 0:
+					if str(r3.settings.mode) == qmode and r3.started and not r3.is_private and r3.free_seat() >= 0:
 						target = r3
 						break
 			if target == null:
 				target = _create_room("", c.name)
+				target.settings.mode = qmode
+				if qmode == "101":
+					target.room_name = target.room_name + " (101)"
 				target.auto_start_timer = QUICK_START_DELAY
 			_join(peer, target)
 		"leave_room":
@@ -180,6 +185,8 @@ func _room_list() -> Array:
 			"started": r.started,
 			"private": r.is_private,
 			"points": r.settings.points,
+			"rounds": r.settings.rounds,
+			"mode": r.settings.mode,
 			"turn_time": r.settings.turn_time,
 		})
 	return list

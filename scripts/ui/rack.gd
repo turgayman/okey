@@ -103,6 +103,7 @@ func set_hand(ids: Array, preferred_slot: int = -1, from_global: Vector2 = Vecto
 	for id in views.keys():
 		if not idset.has(id):
 			_remove_view(id)
+	var incremental := not views.is_empty()
 	for id in ids:
 		if views.has(id):
 			continue
@@ -111,7 +112,7 @@ func set_hand(ids: Array, preferred_slot: int = -1, from_global: Vector2 = Vecto
 			slot = preferred_slot
 			preferred_slot = -1
 		if slot < 0:
-			slot = _first_empty()
+			slot = _isolated_empty() if incremental else _first_empty()
 		if slot < 0:
 			continue
 		slots[slot] = id
@@ -140,6 +141,19 @@ func _remove_view(id: int) -> void:
 		views.erase(id)
 	if selected_id == id:
 		selected_id = -1
+
+
+## Grupları birleştirmeyen (iki yanı da boş) bir yuva; sağ alttan başlayarak.
+func _isolated_empty() -> int:
+	for i in range(slots.size() - 1, -1, -1):
+		if slots[i] != -1:
+			continue
+		var col := i % COLS
+		var l_ok: bool = col == 0 or slots[i - 1] == -1
+		var r_ok: bool = col == COLS - 1 or slots[i + 1] == -1
+		if l_ok and r_ok:
+			return i
+	return _first_empty()
 
 
 func _first_empty() -> int:
@@ -274,6 +288,23 @@ func arrange(groups: Array, leftover: Array) -> void:
 	slots = new_slots
 	_relayout(true)
 	layout_changed.emit()
+
+
+## Istakadaki bitişik taş grupları (sıra sıra, boşlukla ayrılmış).
+func groups() -> Array:
+	var out: Array = []
+	for row in ROWS:
+		var cur: Array = []
+		for col in COLS:
+			var id: int = slots[row * COLS + col]
+			if id >= 0:
+				cur.append(id)
+			elif not cur.is_empty():
+				out.append(cur)
+				cur = []
+		if not cur.is_empty():
+			out.append(cur)
+	return out
 
 
 func set_dimmed_except(ids: Array) -> void:
