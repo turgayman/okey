@@ -15,5 +15,14 @@ func _ready() -> void:
 		if p == null:
 			bad += 1
 			printerr("BAD SCENE ", sc)
+	if DisplayServer.get_name() != "headless":
+		# Ses dosyaları yüklendi mi (ör. xvfb-run ile)
+		var v: Dictionary = Sfx._variants
+		for k in Sfx.SAMPLED:
+			if not v.has(k) or v[k].size() != int(Sfx.SAMPLED[k][1]):
+				printerr("BAD SFX ", k)
+				bad += 1
+		Sfx.play("discard")
+		print("sfx=", v.keys())
 	print("bad=", bad)
 	get_tree().quit(bad)

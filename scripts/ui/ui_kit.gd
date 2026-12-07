@@ -193,7 +193,7 @@ static func button(text: String, style: Variant = "green", font_size: int = 22,
 		b.expand_icon = true
 		b.add_theme_constant_override("icon_max_width", int(font_size * 1.5))
 	b.pressed.connect(func():
-		Sfx.play("tile")
+		Sfx.play("click")
 		Sfx.vibrate(15))
 	b.button_down.connect(func():
 		b.pivot_offset = b.size / 2.0

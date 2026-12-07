@@ -1,9 +1,22 @@
-## Prosedürel ses efektleri (autoload "Sfx"). Harici ses dosyası gerekmez.
+## Ses efektleri (autoload "Sfx").
+## Taş sesleri assets/sfx/ altındaki kayıtlardır (tools/generate_sfx.py ile üretilir); her çalışta
+## varyasyonlardan biri rastgele seçilir ve perdesi hafifçe değiştirilir. Diğerleri prosedürel üretilir.
 extends Node
 
 const RATE := 22050
 
+const SFX_DIR := "res://assets/sfx/"
+## ad -> [dosya öneki, varyasyon sayısı, ses (dB), perde sapması]
+const SAMPLED := {
+	"tile": ["place", 4, -3.0, 0.06],
+	"discard": ["discard", 4, 0.0, 0.05],
+	"draw": ["draw", 3, -2.0, 0.05],
+	"click": ["click", 2, -8.0, 0.04],
+	"shuffle": ["shuffle", 1, -3.0, 0.03],
+}
+
 var _streams := {}
+var _variants := {}  # ad -> Array[AudioStream]
 var _players: Array[AudioStreamPlayer] = []
 var _next := 0
 
@@ -11,13 +24,19 @@ var _next := 0
 func _ready() -> void:
 	if DisplayServer.get_name() == "headless":
 		return
-	for i in 6:
+	for i in 8:
 		var p := AudioStreamPlayer.new()
 		add_child(p)
 		_players.append(p)
-	_streams["tile"] = _make_click(0.045, 1800.0, 0.55)
-	_streams["draw"] = _make_click(0.06, 1200.0, 0.5)
-	_streams["discard"] = _make_click(0.08, 900.0, 0.7)
+	for key in SAMPLED:
+		var spec: Array = SAMPLED[key]
+		var list: Array[AudioStream] = []
+		for i in int(spec[1]):
+			var path := "%s%s_%d.wav" % [SFX_DIR, spec[0], i + 1]
+			if ResourceLoader.exists(path):
+				list.append(load(path))
+		if not list.is_empty():
+			_variants[key] = list
 	_streams["turn"] = _make_tone([880.0], 0.12, 0.25)
 	_streams["error"] = _make_tone([220.0, 180.0], 0.12, 0.3)
 	_streams["win"] = _make_tone([523.25, 659.25, 783.99, 1046.5], 0.14, 0.35)
@@ -28,11 +47,22 @@ func _ready() -> void:
 
 
 func play(sound_name: String) -> void:
-	if not Profile.sound or _players.is_empty() or not _streams.has(sound_name):
+	if not Profile.sound or _players.is_empty():
 		return
 	var p := _players[_next]
 	_next = (_next + 1) % _players.size()
-	p.stream = _streams[sound_name]
+	if _variants.has(sound_name):
+		var list: Array = _variants[sound_name]
+		var spec: Array = SAMPLED[sound_name]
+		p.stream = list[randi() % list.size()]
+		p.volume_db = float(spec[2]) + randf_range(-1.5, 0.5)
+		p.pitch_scale = 1.0 + randf_range(-float(spec[3]), float(spec[3]))
+	elif _streams.has(sound_name):
+		p.stream = _streams[sound_name]
+		p.volume_db = 0.0
+		p.pitch_scale = 1.0
+	else:
+		return
 	p.play()
 
 

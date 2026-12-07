@@ -135,13 +135,13 @@ func _build() -> void:
 	rack.layout_changed.connect(_update_finish_hint)
 	add_child(rack)
 
-	btn_sort = UIKit.button("Seri Diz", "wood", 19, Vector2(128, 52))
+	btn_sort = UIKit.button("Seri Diz", "wood", 19, Vector2(110, 50))
 	btn_sort.pressed.connect(_auto_sort)
 	add_child(btn_sort)
-	btn_pairs = UIKit.button("Çift Diz", "wood", 19, Vector2(128, 52))
+	btn_pairs = UIKit.button("Çift Diz", "wood", 19, Vector2(110, 50))
 	btn_pairs.pressed.connect(_auto_pairs)
 	add_child(btn_pairs)
-	btn_indicator = UIKit.button("Gösterge\nGöster", "gold", 16, Vector2(128, 62))
+	btn_indicator = UIKit.button("Göstergeyi Göster", "gold", 19, Vector2(200, 64))
 	btn_indicator.add_theme_color_override("font_color", Color("4a2300"))
 	btn_indicator.add_theme_color_override("font_hover_color", Color("4a2300"))
 	btn_indicator.add_theme_color_override("font_pressed_color", Color("4a2300"))
@@ -151,7 +151,7 @@ func _build() -> void:
 	btn_indicator.pressed.connect(func(): Session.send({"t": "indicator"}))
 	btn_indicator.visible = false
 	add_child(btn_indicator)
-	btn_finish = UIKit.button("BİTİR!", "orange", 26, Vector2(128, 66))
+	btn_finish = UIKit.button("BİTİR!", "orange", 26, Vector2(200, 64))
 	btn_finish.pressed.connect(_on_finish_pressed)
 	btn_finish.visible = false
 	add_child(btn_finish)
@@ -169,22 +169,26 @@ func _tile_size() -> Vector2:
 func _layout() -> void:
 	var W := size.x
 	var H := size.y
-	var side := clampf(W * 0.12, 120.0, 170.0)
-	var rack_w := minf(W - side * 2.0 - 20.0, 1100.0)
-	var rack_h := clampf(H * 0.25, 150.0, 200.0)
-	rack.position = Vector2((W - rack_w) / 2.0, H - rack_h - 6.0)
+	# Istaka ekranın neredeyse tamamını kaplar; taşlar büyük ve rahat dokunulur.
+	var rack_h := clampf(H * 0.335, 180.0, 260.0)
+	var row_h := rack_h * 0.42
+	var tile_w := row_h / 1.375
+	var rack_w := minf(W - 24.0, 15.0 * (tile_w + 5.0) / 0.94)
+	rack.position = Vector2((W - rack_w) / 2.0, H - rack_h - 4.0)
 	rack.size = Vector2(rack_w, rack_h)
 	var ts := _tile_size()
-	var bx := rack.position.x + rack_w + 10.0
-	var bw := W - bx - 10.0
-	btn_sort.position = Vector2(bx, rack.position.y)
-	btn_sort.size = Vector2(bw, 52)
-	btn_pairs.position = Vector2(bx, rack.position.y + 56)
-	btn_pairs.size = Vector2(bw, 52)
-	btn_indicator.position = Vector2(bx, rack_h + rack.position.y - 64)
-	btn_indicator.size = Vector2(bw, 62)
-	btn_finish.position = Vector2(10, rack.position.y - 76)
-	btn_finish.size = Vector2(side - 10, 66)
+	# Sağ alt (ıstakanın üstü): dizme düğmeleri; üstlerinde BİTİR / Gösterge
+	var bw := 124.0
+	var by0 := rack.position.y - 56.0
+	btn_pairs.position = Vector2(W - 12.0 - bw, by0)
+	btn_pairs.size = Vector2(bw, 50)
+	btn_sort.position = Vector2(W - 12.0 - bw * 2.0 - 8.0, by0)
+	btn_sort.size = Vector2(bw, 50)
+	var colw := bw * 2.0 + 8.0
+	btn_finish.position = Vector2(W - 12.0 - colw, by0 - 72.0)
+	btn_finish.size = Vector2(colw, 64)
+	btn_indicator.position = Vector2(W - 12.0 - colw, by0 - 72.0 - (72.0 if btn_finish.visible else 0.0))
+	btn_indicator.size = Vector2(colw, 64)
 
 	var menu_btn: Control = get_node("MenuBtn")
 	var chat_btn: Control = get_node("ChatBtn")
@@ -198,18 +202,19 @@ func _layout() -> void:
 	var play_top := 8.0
 	var play_bottom := rack.position.y - 8.0
 	var mid_y := (play_top + play_bottom) / 2.0 + 10.0
+	var side_y := play_top + (play_bottom - play_top) * 0.42
 	for p in panels:
 		p.reset_size()
-	# paneller: 0 ben (ıstakanın solu), 1 sağ, 2 üst, 3 sol
+	# paneller: 0 ben (sol alt, ıstakanın üstü), 1 sağ, 2 üst, 3 sol
 	var p0: Control = panels[0]
-	p0.position = Vector2((rack.position.x - p0.size.x) / 2.0, rack.position.y + (rack_h - p0.size.y) / 2.0)
-	panels[1].position = Vector2(W - panels[1].size.x - 18, mid_y - panels[1].size.y / 2.0)
+	p0.position = Vector2(14, rack.position.y - p0.size.y - 2.0)
+	panels[1].position = Vector2(W - panels[1].size.x - 18, side_y - panels[1].size.y / 2.0)
 	panels[2].position = Vector2((W - panels[2].size.x) / 2.0, play_top)
-	panels[3].position = Vector2(18, mid_y - panels[3].size.y / 2.0)
+	panels[3].position = Vector2(18, side_y - panels[3].size.y / 2.0)
 	# Taş yerleri: her oyuncunun attığı taş, sağındaki oyuncunun önüne düşer
 	var spot_size := ts + Vector2(16, 16)
-	var lx := W * 0.25 - spot_size.x / 2.0
-	var rx := W * 0.75 - spot_size.x / 2.0
+	var lx := W * 0.28 - spot_size.x / 2.0
+	var rx := W * 0.72 - spot_size.x / 2.0
 	var ty := play_top + 40.0
 	var by := play_bottom - spot_size.y - 6.0
 	var spot_pos := [Vector2(rx, by), Vector2(rx, ty), Vector2(lx, ty), Vector2(lx, by)]
@@ -306,7 +311,7 @@ func _apply_state(view: Dictionary, event: Dictionary) -> void:
 		rack.set_hand(view.hand)
 		_auto_sort.call_deferred(false)
 		_animate_deal()
-		Sfx.play("draw")
+		Sfx.play("shuffle")
 	elif eseat == my_seat and (etype == "draw" or etype == "take"):
 		var from: Vector2 = pile_view.global_position if etype == "draw" else spots[3].global_position + Vector2(7, 7)
 		rack.set_hand(view.hand, _pending_slot, from)
@@ -577,8 +582,9 @@ func _update_finish_hint() -> void:
 			break
 	btn_finish.visible = _finish_tile >= 0
 	if _finish_tile >= 0:
-		btn_finish.text = "BİTİR!\n(%s)" % Tiles.tile_name(_finish_tile)
-		btn_finish.add_theme_font_size_override("font_size", 17)
+		btn_finish.text = "BİTİR! (%s)" % Tiles.tile_name(_finish_tile)
+		btn_finish.add_theme_font_size_override("font_size", 20)
+	btn_indicator.position.y = btn_finish.position.y - (72.0 if btn_finish.visible else 0.0)
 
 
 func _auto_sort(sound: bool = true) -> void:
