@@ -16,7 +16,7 @@ ayarları ben değiştirip yeni sürümü derlerim.
 
 ## 1. Test APK'sını telefona kurmak
 
-1. `OkeySalonu-v1.1.1-test.apk` dosyasını telefonuna indir. Bilgisayara indirdiysen USB kablosuyla,
+1. `OkeySalonu-v1.1.2-test.apk` dosyasını telefonuna indir. Bilgisayara indirdiysen USB kablosuyla,
    Google Drive ile ya da kendine WhatsApp/Telegram'dan göndererek telefona atabilirsin.
 2. Telefonda dosyaya dokun.
 3. **"Bilinmeyen uygulamaları yükle"** uyarısı çıkarsa **Ayarlar**'a dokun ve dosyayı açtığın uygulama

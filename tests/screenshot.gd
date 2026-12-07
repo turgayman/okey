@@ -70,6 +70,12 @@ func _ready() -> void:
 			g.current = 0
 			g.phase = OkeyGame.Phase.DISCARD
 			room._send_state(0, {"type": "deal"})
+		"pen_me", "pen_other":
+			Session.start_offline({"bot_level": 1, "points": 20, "turn_time": 0,
+				"bot_speed": 0.05, "mode": "101", "rounds": 5}, 0)
+			get_tree().change_scene_to_file.call_deferred("res://scenes/table.tscn")
+			await get_tree().create_timer(1.0).timeout
+			Session.message.emit({"t": "penalty", "seat": 0 if shot == "pen_me" else 1, "why": "islek"})
 		"menu101":
 			OS.set_environment("OKEY_NO_POPUPS", "1")
 			Profile.game_mode = "101"

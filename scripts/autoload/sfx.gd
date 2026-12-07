@@ -17,6 +17,8 @@ const SAMPLED := {
 	"slam": ["slam", 1, 0.0, 0.03],
 	"sparkle": ["sparkle", 1, -6.0, 0.02],
 	"coins": ["coins", 1, -6.0, 0.03],
+	"laugh": ["laugh", 3, -2.0, 0.07],
+	"womp": ["womp", 1, -3.0, 0.02],
 }
 
 var _streams := {}
@@ -50,7 +52,8 @@ func _ready() -> void:
 	_streams["tick"] = _make_click(0.025, 2600.0, 0.3)
 
 
-func play(sound_name: String) -> void:
+## variant: belirli bir kaydı çalmak için (ör. farklı kahkahaları üst üste bindirmek); -1 = rastgele
+func play(sound_name: String, variant: int = -1) -> void:
 	if not Profile.sound or _players.is_empty():
 		return
 	var p := _players[_next]
@@ -58,7 +61,7 @@ func play(sound_name: String) -> void:
 	if _variants.has(sound_name):
 		var list: Array = _variants[sound_name]
 		var spec: Array = SAMPLED[sound_name]
-		p.stream = list[randi() % list.size()]
+		p.stream = list[variant % list.size()] if variant >= 0 else list[randi() % list.size()]
 		p.volume_db = float(spec[2]) + randf_range(-1.5, 0.5)
 		p.pitch_scale = 1.0 + randf_range(-float(spec[3]), float(spec[3]))
 	elif _streams.has(sound_name):

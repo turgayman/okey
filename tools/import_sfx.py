@@ -182,6 +182,82 @@ def main() -> None:
     save("sparkle_1", sparkle, -4.0)
     save("coins_1", trim(load("money/money-coins-pour.flac")), -4.0)
 
+    # --- Ceza: "womp womp" + kahkahalar
+    print("penalty")
+    womp = mix(1.6, [
+        (trim(load("notifications/notification-failure-wobble.flac")), 0.0, 0.0),
+        (trim(load("notifications/notification-failure-deflate.flac")), 0.35, -4.0),
+    ])
+    save("womp_1", womp, -3.0)
+    make_laughs()
+
+
+# ------------------------------------------------------------------ Kahkaha (formant sentezi)
+def _resonator(x: np.ndarray, f: float, bw: float) -> np.ndarray:
+    """İkinci dereceden formant rezonatörü (Klatt)."""
+    from scipy.signal import lfilter
+    T = 1.0 / SR
+    c = -np.exp(-2 * np.pi * bw * T)
+    b = 2 * np.exp(-np.pi * bw * T) * np.cos(2 * np.pi * f * T)
+    a = 1 - b - c
+    return lfilter([a], [1, -b, -c], x)
+
+
+def _vocal_tract(src: np.ndarray, formants) -> np.ndarray:
+    y = src
+    for f, bw in formants:
+        y = _resonator(y, f, bw)
+    return y
+
+
+def laugh(rng, f0: float, n_syll: int, syl: float, gap: float, formants, breath: float = 0.12) -> np.ndarray:
+    """'Ha-ha-ha' kahkahası: her hecede nefesli 'h' girişi + perdesi düşen 'a' sesi."""
+    out = []
+    for k in range(n_syll):
+        d = syl * rng.uniform(0.85, 1.15)
+        n = int(d * SR)
+        t = np.arange(n) / SR
+        # hece içinde perde: hafif yükselip düşer; kahkaha boyunca genel düşüş
+        base = f0 * (1.0 - 0.05 * k) * rng.uniform(0.96, 1.04)
+        contour = base * (1.12 - 0.30 * (t / d) + 0.06 * np.sin(np.pi * t / d))
+        contour *= 1 + 0.012 * rng.standard_normal(n).cumsum() / np.sqrt(np.arange(1, n + 1))
+        phase = 2 * np.pi * np.cumsum(contour) / SR
+        # gırtlak darbesi yaklaşık: harmonikleri azalan testere
+        src = np.zeros(n)
+        for h in range(1, 40):
+            if base * h > 5000:
+                break
+            src += np.sin(h * phase) / (h ** 1.2)
+        # nefes (aspirasyon)
+        noise = rng.standard_normal(n)
+        h_len = int(0.045 * SR)
+        voice_env = np.clip((np.arange(n) - h_len * 0.6) / (0.02 * SR), 0, 1)
+        voice_env *= np.clip((n - np.arange(n)) / (0.06 * SR), 0, 1) ** 1.5
+        h_env = np.exp(-np.arange(n) / (0.03 * SR)) * np.clip(np.arange(n) / (0.006 * SR), 0, 1)
+        exc = src * voice_env * 0.9 + noise * (h_env * 0.55 + breath * voice_env)
+        y = _vocal_tract(exc, formants)
+        y *= (1.0 - 0.09 * k)
+        out.append(y)
+        out.append(np.zeros(int(gap * rng.uniform(0.7, 1.3) * SR)))
+    y = np.concatenate(out)
+    y = hp(y, 90)
+    # küçük oda yankısı
+    ir_n = int(0.18 * SR)
+    ir = rng.standard_normal(ir_n) * np.exp(-np.arange(ir_n) / (0.04 * SR)) * 0.025
+    ir[0] = 1.0
+    from scipy.signal import fftconvolve
+    return fftconvolve(y, ir)[: len(y) + ir_n]
+
+
+def make_laughs() -> None:
+    rng = np.random.default_rng(11)
+    A_MALE = [(750, 90), (1150, 110), (2500, 170), (3400, 250)]
+    A_HIGH = [(900, 110), (1400, 130), (2800, 190), (3800, 280)]
+    print("laugh")
+    save("laugh_1", laugh(rng, 135, 6, 0.17, 0.06, A_MALE), -3.0)        # kalın, gür kahkaha
+    save("laugh_2", laugh(rng, 230, 7, 0.13, 0.045, A_HIGH, 0.16), -3.0)  # ince kahkaha
+    save("laugh_3", laugh(rng, 300, 9, 0.085, 0.035, A_HIGH, 0.2), -4.0)  # kıkırdama
+
 
 if __name__ == "__main__":
     main()

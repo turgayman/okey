@@ -336,12 +336,7 @@ func _on_message(msg: Dictionary) -> void:
 		"toast":
 			UIKit.toast(self, str(msg.get("text", "")))
 		"penalty":
-			var ps := int(msg.get("seat", -1))
-			if ps >= 0 and not state.is_empty():
-				(panels[_rel(ps)] as PlayerPanel).show_bubble("+101 ceza!")
-				if ps == my_seat:
-					Sfx.play("error")
-					Sfx.vibrate(80)
+			_on_penalty(int(msg.get("seat", -1)), str(msg.get("why", "")))
 		"chat":
 			_on_chat_message(msg)
 		"disconnected":
@@ -708,6 +703,32 @@ func _auto_pairs() -> void:
 
 
 # ------------------------------------------------------------------ 101
+## Ceza yiyene masa güler 😂
+func _on_penalty(ps: int, why: String) -> void:
+	if ps < 0 or state.is_empty():
+		return
+	var rel := _rel(ps)
+	var p: PlayerPanel = panels[rel]
+	var others: Array = [0, 1, 2, 3].filter(func(r): return r != rel)
+	others.shuffle()
+	if ps == my_seat:
+		PenaltyFx.play(self, {"me": true, "why": why, "shake_target": self})
+		# diğerleri dalga geçer
+		for i in others.size():
+			var other: PlayerPanel = panels[others[i]]
+			get_tree().create_timer(0.5 + i * 0.35).timeout.connect(func():
+				if is_instance_valid(other):
+					other.show_bubble(PenaltyFx.JOKES[randi() % PenaltyFx.JOKES.size()]))
+	else:
+		var tp := p.position + p.size / 2.0
+		PenaltyFx.play(self, {"me": false, "why": why, "target_pos": tp})
+		p.show_bubble("Eyvah! +101")
+		var other2: PlayerPanel = panels[others[0]]
+		get_tree().create_timer(0.6).timeout.connect(func():
+			if is_instance_valid(other2):
+				other2.show_bubble(PenaltyFx.JOKES[randi() % PenaltyFx.JOKES.size()]))
+
+
 func _update_open_ui() -> void:
 	btn_finish.visible = false
 	_open_groups = []
