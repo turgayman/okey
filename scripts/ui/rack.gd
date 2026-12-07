@@ -144,6 +144,7 @@ func set_hand(ids: Array, preferred_slot: int = -1, from_global: Vector2 = Vecto
 			_place(id, true)
 		else:
 			_place(id, false)
+	_repair()
 	if not views.has(selected_id):
 		selected_id = -1
 	layout_changed.emit()
@@ -167,6 +168,8 @@ func _limit() -> int:
 
 ## Tek sıra moduna geç/çık; ikinci sıradaki taşlar ilk sıraya taşınır.
 func set_compact(on: bool) -> void:
+	if on and views.size() > COLS:
+		on = false  # tek sıraya sığmaz
 	if on == compact:
 		return
 	compact = on
@@ -182,8 +185,24 @@ func set_compact(on: bool) -> void:
 				slot = _first_empty()
 			if slot >= 0:
 				slots[slot] = id
+	_repair()
 	_relayout(false)
 	layout_changed.emit()
+
+
+## Yuvası olmayan taş kalmasın (görünmez olur): boş yere koy, sığmazsa iki sıraya dön.
+func _repair() -> void:
+	for id in views:
+		if slots.has(id):
+			continue
+		var slot := _first_empty()
+		if slot < 0 and compact:
+			compact = false
+			queue_redraw()
+			slot = _first_empty()
+		if slot >= 0:
+			slots[slot] = id
+			_place(id, false)
 
 
 func _isolated_empty() -> int:
@@ -328,6 +347,7 @@ func arrange(groups: Array, leftover: Array) -> void:
 		if k < take.size():
 			new_slots[take[k]] = rest[k]
 	slots = new_slots
+	_repair()
 	_relayout(true)
 	layout_changed.emit()
 

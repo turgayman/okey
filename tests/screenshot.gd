@@ -70,6 +70,17 @@ func _ready() -> void:
 			g.current = 0
 			g.phase = OkeyGame.Phase.DISCARD
 			room._send_state(0, {"type": "deal"})
+			if OS.has_environment("OKEY_SHOT_OPEN"):
+				# eli aç: 21 taştan 11'e iner, ıstaka tek sıraya geçmeli ve hiçbir taş kaybolmamalı
+				await get_tree().create_timer(1.0).timeout
+				var tb := get_tree().current_scene
+				tb._on_open_pressed()
+				await get_tree().create_timer(1.0).timeout
+				var lost := 0
+				for id in tb.rack.views:
+					if not tb.rack.slots.has(id) or not Rect2(Vector2.ZERO, tb.rack.size).grow(4).encloses(Rect2(tb.rack.views[id].position, tb.rack.views[id].size)):
+						lost += 1
+				print("[shot] el=%d ıstaka_taş=%d tek_sıra=%s kayıp=%d" % [g.hands[0].size(), tb.rack.views.size(), tb.rack.compact, lost])
 		"t101full":
 			# Herkes açmış, bende 9 taş kaldı (tek sıra ıstaka), işlenebilir taş seçili
 			Session.start_offline({"bot_level": 1, "points": 20, "turn_time": 0,

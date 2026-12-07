@@ -406,7 +406,8 @@ func _apply_state(view: Dictionary, event: Dictionary) -> void:
 		_layout()
 	okey = Vector2i(int(view.okey[0]), int(view.okey[1]))
 	var etype := str(event.get("type", ""))
-	_sync_compact((view.hand as Array).size(), etype == "deal" or first)
+	if etype == "deal" or first:
+		_sync_compact(0, true)
 	var eseat := int(event.get("seat", -1))
 	if etype == "deal" or first:
 		_close_round_overlay()
@@ -425,6 +426,8 @@ func _apply_state(view: Dictionary, event: Dictionary) -> void:
 		Sfx.play("draw")
 	else:
 		rack.set_hand(view.hand)
+	# el güncellendikten sonra: az taş kaldıysa ıstaka tek sıraya iner
+	_sync_compact((view.hand as Array).size(), etype == "deal" or first)
 	_turn_total = float(view.get("turn_total", 25))
 	_turn_left = float(view.get("turn_left", -1.0))
 	# Diğer oyuncuların hamle animasyonları
