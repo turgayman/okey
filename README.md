@@ -63,9 +63,10 @@ Sunucu aynı proje ile çalışır, ayrı bir kod tabanı yoktur.
 En kolayı (Ubuntu VPS, Docker'ı da kendisi kurar):
 
 ```bash
-git clone https://github.com/turgayman/okey.git /opt/okey && cd /opt/okey
-sudo bash server/install.sh                       # ws://SUNUCU_IP:9080
-sudo bash server/install.sh oyun.alanadiniz.com   # wss:// (otomatik SSL, Caddy)
+# ws://SUNUCU_IP:9080
+curl -fsSL https://raw.githubusercontent.com/turgayman/okey/ccr-bfe2673d-3m5omh/server/install.sh | sudo bash
+# wss://oyun.alanadiniz.com (otomatik SSL, Caddy)
+curl -fsSL https://raw.githubusercontent.com/turgayman/okey/ccr-bfe2673d-3m5omh/server/install.sh | sudo bash -s -- oyun.alanadiniz.com
 ```
 
 Elle:

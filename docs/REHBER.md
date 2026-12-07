@@ -79,29 +79,23 @@ ssh root@91.98.12.34
 İlk seferde "Are you sure you want to continue connecting" sorusuna `yes` yaz, sonra şifreni gir.
 Şifre yazarken ekranda bir şey görünmez; bu normal.
 
-### 2.3 Oyunu indir ve sunucuyu başlat
+### 2.3 Sunucuyu kur (tek satır)
 
-Aşağıdaki komutları sırayla yapıştır. PowerShell'de yapıştırmak için sağ tık yeterli.
+Aşağıdaki satırı kopyala, terminale yapıştır ve Enter'a bas. PowerShell'de yapıştırmak için sağ tık yeterli.
 
 ```bash
-apt-get update && apt-get install -y git
-git clone https://github.com/turgayman/okey.git /opt/okey
-cd /opt/okey
-sudo bash server/install.sh
+curl -fsSL https://raw.githubusercontent.com/turgayman/okey/ccr-bfe2673d-3m5omh/server/install.sh | sudo bash
 ```
 
-Betik Docker'ı kurar, oyunu derler ve sunucuyu başlatır. İlk seferde 3-5 dakika sürebilir. Sonunda şöyle bir
-çıktı görürsün:
+Bu tek satır şunları kendisi yapar: oyun kodunu indirir, Docker'ı kurar, sunucuyu derler ve başlatır.
+İlk seferde 3-5 dakika sürebilir. Sonunda şöyle bir çıktı görürsün:
 
 ```
  Oyunda Ayarlar > Sunucu alanına şunu yazın:
    ws://91.98.12.34:9080
 ```
 
-Sunucu artık 7/24 çalışır ve VPS yeniden başlasa bile kendiliğinden açılır.
-
-> **Not:** Kodlar şu an `ccr-bfe2673d-3m5omh` dalında. Ana dala (main) birleştirmeden önce kurarsan,
-> `git clone` komutunun sonuna `-b ccr-bfe2673d-3m5omh` ekle.
+Sunucu artık 7/24 çalışır, VPS yeniden başlasa bile kendiliğinden açılır.
 
 ### 2.4 Telefondan dene
 
@@ -117,19 +111,20 @@ IP adresiyle de çalışır, ancak mağaza sürümünde şifreli bağlantı (`ws
    - **Ad / Host:** `oyun`
    - **Değer:** VPS'in IP adresi
    - Böylece `oyun.okeysalonu.com` adresi sunucuyu gösterir.
-3. 10-30 dakika bekle, sonra sunucuda şunu çalıştır:
+3. 10-30 dakika bekle, sonra sunucuda aynı satırı alan adınla çalıştır (sondaki adresi kendi alan adınla değiştir):
 
 ```bash
-cd /opt/okey
-sudo bash server/install.sh oyun.okeysalonu.com
+curl -fsSL https://raw.githubusercontent.com/turgayman/okey/ccr-bfe2673d-3m5omh/server/install.sh | sudo bash -s -- oyun.okeysalonu.com
 ```
 
 Betik, Caddy adlı programla ücretsiz SSL sertifikasını otomatik alır. Yeni adres: `wss://oyun.okeysalonu.com`.
 
 ### 2.6 Güncelleme ve bakım
 
+Oyunu güncellemek için **kurulum satırını aynen tekrar çalıştır**. En yeni kodu indirip sunucuyu yeniden başlatır.
+
 ```bash
-cd /opt/okey && git pull && sudo bash server/install.sh [alan adın varsa buraya]
+cd /opt/okey
 docker compose -f server/docker-compose.yml logs -f okey     # canlı kayıtlar (çıkmak için Ctrl+C)
 docker compose -f server/docker-compose.yml restart okey     # yeniden başlat
 ```
@@ -361,8 +356,8 @@ yerine koymayı birlikte yaparız.
 ## Yapılacaklar listesi (özet)
 
 - [ ] Test APK'sını kur, dene, geri bildirim ver
-- [ ] VPS kirala → `server/install.sh` → sunucu adresini bana gönder
-- [ ] (İsteğe bağlı) Alan adı al → A kaydı → `install.sh alanadi`
+- [ ] VPS kirala → tek satırlık kurulum komutu → sunucu adresini bana gönder
+- [ ] (İsteğe bağlı) Alan adı al → A kaydı → kurulum satırını alan adıyla çalıştır
 - [ ] AdMob hesabı → uygulama + 3 reklam birimi → kimlikleri bana gönder
 - [ ] Play Console hesabı (25 $) → kimlik doğrulaması
 - [ ] Paket adına karar ver (`com.okeysalonu.game` kalsın mı?)
