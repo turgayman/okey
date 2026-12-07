@@ -62,6 +62,13 @@ func _ready() -> void:
 				t2.call(2, 11), t2.call(2, 12), t2.call(2, 13),
 				t2.call(1, 2), t2.call(1, 5), t2.call(3, 3), t2.call(2, 4), t2.call(0, 1), t2.call(3, 7),
 				t2.call(1, 7), t2.call(0, 6), t2.call(2, 1), t2.call(3, 12), t2.call(1, 13)]
+			if OS.has_environment("OKEY_SHOT_WEAK"):
+				# kullanıcının gönderdiği el: en iyi dizilişle 93 puan, açamaz
+				g.okey = Vector2i(0, 5)
+				g.hands[0] = [t2.call(0, 7), t2.call(1, 7), t2.call(3, 7), t2.call(1, 4), t2.call(1, 5), t2.call(1, 6),
+					t2.call(1, 7, 1), t2.call(1, 8), t2.call(1, 9), t2.call(0, 3), t2.call(0, 7, 1), t2.call(0, 9),
+					t2.call(0, 12), t2.call(1, 1), t2.call(1, 8, 1), t2.call(1, 11), t2.call(2, 3), t2.call(2, 11),
+					t2.call(3, 2), t2.call(3, 4), t2.call(3, 6), t2.call(0, 5)]
 			g.melds = [{"owner": 2, "type": "run", "tiles": [t2.call(1, 3, 1), t2.call(1, 4), t2.call(1, 5, 1), t2.call(1, 6)],
 					"vals": [[1, 3], [1, 4], [1, 5], [1, 6]]},
 				{"owner": 2, "type": "set", "tiles": [t2.call(0, 8), t2.call(2, 8), t2.call(3, 8)], "vals": [[0, 8], [2, 8], [3, 8]]}]

@@ -504,7 +504,7 @@ func _refresh(defer_spot: int = -1) -> void:
 			meld_area.set_data(state.melds, names, my_seat, okey)
 	if is101 and phase == OkeyGame.Phase.DISCARD and my_turn:
 		if not bool(state.opened[my_seat]):
-			status_label.text = "Elini aç (101 puan / 5 çift) ya da taş at"
+			status_label.text = "Açmak için 101 puan ya da 5 çift gerek • Bir taş at"
 		else:
 			status_label.text = "Per indir, taş işle ya da taş at"
 	elif phase == OkeyGame.Phase.DRAW and my_turn:
@@ -811,6 +811,9 @@ func _update_open_ui() -> void:
 	var playing := phase == OkeyGame.Phase.DRAW or phase == OkeyGame.Phase.DISCARD
 	if not opened:
 		var t := "Per: %d / 101  •  Çift: %d / 5" % [pts, pairs.size()]
+		var best := _best_points()
+		if pts < 101 and best > pts:
+			t = "Per: %d / 101  (Seri Diz: %d)" % [pts, best]
 		if (pts >= 101 and hand_n - used < 1) or (pairs.size() >= 5 and hand_n - pused < 1):
 			t = "Atmak için 1 taş boşta bırak"
 		open_hint.text = t
@@ -845,6 +848,30 @@ func _update_open_ui() -> void:
 				_open_groups = keep2
 				btn_open.text = "PER İNDİR (%d)" % keep2.size()
 	btn_open.visible = _open_action != ""
+	# Durum yazısı gerçek duruma göre: açılamıyorsa "elini aç" denmez
+	if my_turn and not opened:
+		if _open_action == "open":
+			status_label.text = "Elin açılmaya hazır! %s düğmesine bas ya da taş at" % btn_open.text.get_slice(" (", 0)
+		elif pts >= 101 or pairs.size() >= 5:
+			status_label.text = "Açmak için atacak 1 taşı ayrı bırak"
+		else:
+			status_label.text = "Açmak için 101 puan ya da 5 çift gerek • Bir taş at"
+		_place_labels()
+
+
+var _best_key := ""
+var _best_pts := 0
+
+
+## Elin en iyi dizilişle kaç puanlık per açabileceği (aynı el için önbellekte tutulur)
+func _best_points() -> int:
+	var ids := rack.hand_ids()
+	ids.sort()
+	var key := str(ids) + str(okey)
+	if key != _best_key:
+		_best_key = key
+		_best_pts = int(Rules101.best_melds(ids, okey).points)
+	return _best_pts
 
 
 func _on_open_pressed() -> void:
