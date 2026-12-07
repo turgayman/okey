@@ -1,0 +1,855 @@
+## Oyun masası ekranı.
+extends Control
+
+const QUICK_CHAT := ["Selamün aleyküm!", "Kolay gelsin", "Hadi bakalım!", "Tebrikler!",
+	"Şansına küs!", "Çabuk oyna lütfen", "İyi oyunlar", "Teşekkürler"]
+
+var state: Dictionary = {}
+var my_seat := 0
+var okey := Vector2i(-1, -1)
+var rack: Rack
+var panels: Array = []  # rel index -> PlayerPanel (0 = ben)
+var spots: Array = []  # rel index -> Control (atılan taş yeri)
+var spot_tiles: Array = []  # rel index -> TileView
+var pile_view: Control
+var pile_tile: TileView
+var pile_label: Label
+var indicator_view: TileView
+var status_label: Label
+var info_label: Label
+var btn_sort: Button
+var btn_pairs: Button
+var btn_indicator: Button
+var btn_finish: Button
+var overlay_layer: Control
+var _pending_slot := -1
+var _finish_tile := -1
+var _turn_left := -1.0
+var _turn_total := 25.0
+var _drag_source := ""
+var _drag_ghost: TileView = null
+var _drag_press := Vector2.ZERO
+var _round_overlay: Control = null
+var _round_countdown := -1.0
+var _round_countdown_label: Label = null
+var _game_over := false
+var _rounds_played := 0
+
+
+func _ready() -> void:
+	theme = UIKit.theme()
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	UIKit.background(self)
+	_build()
+	resized.connect(_layout)
+	Session.message.connect(_on_message)
+	Ads.hide_banner()
+	_layout.call_deferred()
+	if not Session.last_state.is_empty():
+		_apply_state(Session.last_state.view, {"type": "deal"})
+
+
+func _exit_tree() -> void:
+	if Session.message.is_connected(_on_message):
+		Session.message.disconnect(_on_message)
+
+
+# ------------------------------------------------------------------ Kurulum
+func _build() -> void:
+	# Üst çubuk
+	var top := HBoxContainer.new()
+	top.name = "TopBar"
+	top.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	top.offset_left = 12
+	top.offset_right = -12
+	top.offset_top = 8
+	top.offset_bottom = 58
+	top.add_theme_constant_override("separation", 10)
+	add_child(top)
+	var menu_btn := UIKit.button("Menü", Color("6b2f2f"), 20, Vector2(96, 46))
+	menu_btn.pressed.connect(_on_menu)
+	top.add_child(menu_btn)
+	info_label = UIKit.shadowed(UIKit.label("", 21, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER), 4)
+	info_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(info_label)
+	var chat_btn := UIKit.button("Sohbet", Color("2f5e8f"), 20, Vector2(110, 46))
+	chat_btn.pressed.connect(_on_chat)
+	top.add_child(chat_btn)
+
+	# Oyuncu panelleri
+	for rel in 4:
+		var p := PlayerPanel.new(rel == 0)
+		add_child(p)
+		panels.append(p)
+
+	# Atılan taş yerleri
+	for rel in 4:
+		var s := Panel.new()
+		s.add_theme_stylebox_override("panel", UIKit.box(Color(0, 0, 0, 0.18), 10, Color(1, 1, 1, 0.25), 2))
+		s.mouse_filter = Control.MOUSE_FILTER_STOP
+		add_child(s)
+		spots.append(s)
+		var tv := TileView.new(-1, true)
+		tv.visible = false
+		s.add_child(tv)
+		spot_tiles.append(tv)
+	spots[3].gui_input.connect(_on_source_input.bind("take"))
+	spots[0].gui_input.connect(_on_my_spot_input)
+
+	# Deste ve gösterge
+	pile_view = Control.new()
+	pile_view.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(pile_view)
+	for i in 3:
+		var back := TileView.new(-1, false)
+		back.position = Vector2(-i * 2.5, -i * 3.0)
+		pile_view.add_child(back)
+		pile_tile = back
+	pile_label = UIKit.shadowed(UIKit.label("", 18, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER), 4)
+	pile_view.add_child(pile_label)
+	pile_view.gui_input.connect(_on_source_input.bind("draw"))
+	indicator_view = TileView.new(-1, true)
+	indicator_view.show_okey_mark = false
+	add_child(indicator_view)
+	var ind_label := UIKit.shadowed(UIKit.label("Gösterge", 16, UIKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER), 4)
+	ind_label.name = "IndLabel"
+	add_child(ind_label)
+
+	status_label = UIKit.shadowed(UIKit.label("", 26, UIKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER), 6)
+	status_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(status_label)
+
+	# Istaka
+	rack = Rack.new()
+	rack.highlight_okey = Profile.highlight_okey
+	rack.drop_handler = _on_rack_drop
+	rack.tile_double_tapped.connect(_on_tile_double_tapped)
+	rack.layout_changed.connect(_update_finish_hint)
+	add_child(rack)
+
+	btn_sort = UIKit.button("Seri Diz", Color("8a5a2b"), 20, Vector2(128, 50))
+	btn_sort.pressed.connect(_auto_sort)
+	add_child(btn_sort)
+	btn_pairs = UIKit.button("Çift Diz", Color("8a5a2b"), 20, Vector2(128, 50))
+	btn_pairs.pressed.connect(_auto_pairs)
+	add_child(btn_pairs)
+	btn_indicator = UIKit.button("Gösterge\nGöster", Color("b8860b"), 18, Vector2(128, 62))
+	btn_indicator.pressed.connect(func(): Session.send({"t": "indicator"}))
+	btn_indicator.visible = false
+	add_child(btn_indicator)
+	btn_finish = UIKit.button("BİTİR!", Color("c0392b"), 24, Vector2(128, 62))
+	btn_finish.pressed.connect(_on_finish_pressed)
+	btn_finish.visible = false
+	add_child(btn_finish)
+
+	overlay_layer = Control.new()
+	overlay_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	overlay_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(overlay_layer)
+
+
+func _tile_size() -> Vector2:
+	return rack.tile_size() if rack.size.x > 0 else TileView.BASE_SIZE
+
+
+func _layout() -> void:
+	var W := size.x
+	var H := size.y
+	var side := clampf(W * 0.12, 120.0, 170.0)
+	var rack_w := minf(W - side * 2.0 - 20.0, 1100.0)
+	var rack_h := clampf(H * 0.25, 150.0, 200.0)
+	rack.position = Vector2((W - rack_w) / 2.0, H - rack_h - 8.0)
+	rack.size = Vector2(rack_w, rack_h)
+	var ts := _tile_size()
+	var bx := rack.position.x + rack_w + 10.0
+	var bw := W - bx - 10.0
+	btn_sort.position = Vector2(bx, rack.position.y)
+	btn_sort.size = Vector2(bw, 50)
+	btn_pairs.position = Vector2(bx, rack.position.y + 58)
+	btn_pairs.size = Vector2(bw, 50)
+	btn_indicator.position = Vector2(bx, rack.position.y + 116)
+	btn_indicator.size = Vector2(bw, 62)
+	btn_finish.position = Vector2(10, rack.position.y - 72)
+	btn_finish.size = Vector2(side - 10, 62)
+
+	var play_top := 66.0
+	var play_bottom := rack.position.y - 8.0
+	var mid_y := (play_top + play_bottom) / 2.0
+	# paneller: 0 ben (sol alt), 1 sağ, 2 üst, 3 sol
+	panels[0].position = Vector2(8, rack.position.y)
+	panels[0].custom_minimum_size = Vector2(rack.position.x - 16, rack_h)
+	panels[1].position = Vector2(W - 250, mid_y - 40)
+	panels[2].position = Vector2(W / 2.0 - 120, play_top)
+	panels[3].position = Vector2(12, mid_y - 40)
+	for p in panels:
+		p.reset_size()
+	panels[1].position.x = W - panels[1].size.x - 12
+	panels[2].position.x = (W - panels[2].size.x) / 2.0
+	# Taş yerleri
+	var spot_size := ts + Vector2(14, 14)
+	var lx := W * 0.24 - spot_size.x / 2.0
+	var rx := W * 0.76 - spot_size.x / 2.0
+	var ty := play_top + (play_bottom - play_top) * 0.18
+	var by := play_bottom - spot_size.y - 8.0
+	var spot_pos := [Vector2(rx, by), Vector2(rx, ty), Vector2(lx, ty), Vector2(lx, by)]
+	for rel in 4:
+		spots[rel].position = spot_pos[rel]
+		spots[rel].size = spot_size
+		spot_tiles[rel].size = ts
+		spot_tiles[rel].position = Vector2(7, 7)
+	# Deste + gösterge
+	pile_view.position = Vector2(W / 2.0 - ts.x - 18.0, mid_y - ts.y / 2.0 - 10.0)
+	pile_view.size = ts
+	for c in pile_view.get_children():
+		if c is TileView:
+			c.size = ts
+	pile_label.position = Vector2(-10, ts.y + 4)
+	pile_label.size = Vector2(ts.x + 20, 24)
+	indicator_view.size = ts
+	indicator_view.position = Vector2(W / 2.0 + 18.0, mid_y - ts.y / 2.0 - 10.0)
+	var il: Label = get_node("IndLabel")
+	il.position = indicator_view.position + Vector2(-20, ts.y + 4)
+	il.size = Vector2(ts.x + 40, 24)
+	status_label.position = Vector2(W * 0.3, mid_y + ts.y / 2.0 + 30.0)
+	status_label.size = Vector2(W * 0.4, 36)
+
+
+func _panel_center(rel: int) -> Vector2:
+	var p: Control = panels[rel]
+	return p.global_position + p.size / 2.0
+
+
+func _rel(seat: int) -> int:
+	return (seat - my_seat + 4) % 4
+
+
+func _seat(rel: int) -> int:
+	return (rel + my_seat) % 4
+
+
+# ------------------------------------------------------------------ Mesajlar
+func _on_message(msg: Dictionary) -> void:
+	match str(msg.get("t", "")):
+		"state":
+			_apply_state(msg.view, msg.get("event", {}))
+		"round_end":
+			_on_round_end(msg)
+		"error":
+			Sfx.play("error")
+			UIKit.toast(self, str(msg.get("text", "Hata")), Color("ff8a80"))
+			rack._relayout(true)
+		"toast":
+			UIKit.toast(self, str(msg.get("text", "")))
+		"chat":
+			_on_chat_message(msg)
+		"disconnected":
+			UIKit.toast(self, "Sunucu bağlantısı koptu.", Color("ff8a80"))
+			await get_tree().create_timer(1.5).timeout
+			Session.leave()
+			get_tree().change_scene_to_file("res://scenes/main_menu.tscn")
+		"left_room":
+			if not _game_over:
+				get_tree().change_scene_to_file("res://scenes/online_lobby.tscn")
+
+
+func _apply_state(view: Dictionary, event: Dictionary) -> void:
+	var first := state.is_empty()
+	state = view
+	my_seat = int(view.seat)
+	okey = Vector2i(int(view.okey[0]), int(view.okey[1]))
+	var etype := str(event.get("type", ""))
+	var eseat := int(event.get("seat", -1))
+	if etype == "deal" or first:
+		_close_round_overlay()
+		rack.clear()
+		rack.set_okey(okey)
+		rack.set_hand(view.hand)
+		_auto_sort.call_deferred(false)
+		_animate_deal()
+		Sfx.play("draw")
+	elif eseat == my_seat and (etype == "draw" or etype == "take"):
+		var from: Vector2 = pile_view.global_position if etype == "draw" else spots[3].global_position + Vector2(7, 7)
+		rack.set_hand(view.hand, _pending_slot, from)
+		_pending_slot = -1
+		Sfx.play("draw")
+	else:
+		rack.set_hand(view.hand)
+	_turn_total = float(view.get("turn_total", 25))
+	_turn_left = float(view.get("turn_left", -1.0))
+	# Diğer oyuncuların hamle animasyonları
+	var defer_spot := -1
+	if eseat >= 0 and eseat != my_seat:
+		var rel := _rel(eseat)
+		match etype:
+			"discard":
+				defer_spot = rel
+				_fly(int(event.get("tile", -1)), true, _panel_center(rel) - _tile_size() / 2.0,
+					spots[rel].global_position + Vector2(7, 7), func(): _update_spot(rel))
+				Sfx.play("discard")
+			"take":
+				var from_rel := (rel + 3) % 4
+				_fly(int(event.get("tile", -1)), true, spots[from_rel].global_position + Vector2(7, 7),
+					_panel_center(rel) - _tile_size() / 2.0, Callable())
+				Sfx.play("draw")
+			"draw":
+				_fly(-1, false, pile_view.global_position, _panel_center(rel) - _tile_size() / 2.0, Callable())
+			"indicator":
+				_show_indicator_flash(rel)
+	elif eseat == my_seat and etype == "discard":
+		Sfx.play("discard")
+	elif eseat == my_seat and etype == "indicator":
+		_show_indicator_flash(0)
+	_refresh(defer_spot)
+	if int(view.current) == my_seat and int(view.phase) == OkeyGame.Phase.DRAW and etype != "sync" \
+			and etype != "deal" and eseat != my_seat:
+		Sfx.play("turn")
+		Sfx.vibrate(40)
+
+
+func _refresh(defer_spot: int = -1) -> void:
+	if state.is_empty():
+		return
+	var names: Array = state.names
+	var cur := int(state.current)
+	var phase := int(state.phase)
+	for rel in 4:
+		var s := _seat(rel)
+		var p: PlayerPanel = panels[rel]
+		p.set_player(names[s], int(state.avatars[s]), bool(state.bots[s]))
+		p.set_info(int(state.scores[s]), int(state.counts[s]) if rel != 0 else -1, s == int(state.dealer))
+		p.set_active(s == cur and (phase == OkeyGame.Phase.DRAW or phase == OkeyGame.Phase.DISCARD))
+		if rel != defer_spot:
+			_update_spot(rel)
+	# deste
+	pile_label.text = "%d" % int(state.pile)
+	for c in pile_view.get_children():
+		if c is TileView:
+			c.visible = int(state.pile) > 0
+	indicator_view.setup(int(state.indicator), true, okey)
+	var okey_name := Tiles.tile_name(Tiles.key_of(okey.x, okey.y))
+	var round_txt := "El %d" % int(state.round)
+	if int(state.get("max_rounds", 0)) > 0:
+		round_txt += "/%d" % int(state.max_rounds)
+	info_label.text = "%s   •   Okey: %s" % [round_txt, okey_name]
+	# durum metni
+	var my_turn := cur == my_seat
+	if phase == OkeyGame.Phase.DRAW and my_turn:
+		status_label.text = "Sıra sende: Ortadan veya soldan taş çek"
+	elif phase == OkeyGame.Phase.DISCARD and my_turn:
+		status_label.text = "Bir taş at (sağdaki yere sürükle)"
+	elif phase == OkeyGame.Phase.DRAW or phase == OkeyGame.Phase.DISCARD:
+		status_label.text = "%s oynuyor..." % names[cur]
+	else:
+		status_label.text = ""
+	btn_indicator.visible = bool(state.get("can_show_indicator", false))
+	var take_ok := my_turn and phase == OkeyGame.Phase.DRAW
+	spots[3].add_theme_stylebox_override("panel", UIKit.box(Color(1, 0.85, 0.3, 0.25) if take_ok and \
+		int(state.tops[_seat(3)]) >= 0 else Color(0, 0, 0, 0.18), 10,
+		UIKit.GOLD if take_ok else Color(1, 1, 1, 0.25), 3 if take_ok else 2))
+	var disc_ok := my_turn and phase == OkeyGame.Phase.DISCARD
+	spots[0].add_theme_stylebox_override("panel", UIKit.box(Color(1, 0.85, 0.3, 0.25) if disc_ok else \
+		Color(0, 0, 0, 0.18), 10, UIKit.GOLD if disc_ok else Color(1, 1, 1, 0.25), 3 if disc_ok else 2))
+	pile_view.modulate = Color(1.15, 1.15, 0.9) if take_ok else Color.WHITE
+	_update_finish_hint()
+
+
+func _update_spot(rel: int) -> void:
+	if state.is_empty():
+		return
+	var top := int(state.tops[_seat(rel)])
+	var tv: TileView = spot_tiles[rel]
+	tv.visible = top >= 0
+	if top >= 0:
+		tv.setup(top, true, okey)
+		tv.show_okey_mark = Profile.highlight_okey
+
+
+func _process(delta: float) -> void:
+	if _turn_left > 0.0 and not state.is_empty():
+		_turn_left -= delta
+		var rel := _rel(int(state.current))
+		var frac := clampf(_turn_left / maxf(_turn_total, 1.0), 0.0, 1.0)
+		(panels[rel] as PlayerPanel).avatar_view.set_ring(frac)
+	if _round_countdown > 0.0:
+		_round_countdown -= delta
+		if _round_countdown_label:
+			_round_countdown_label.text = "Sonraki el %d sn içinde başlayacak" % ceili(maxf(_round_countdown, 0.0))
+
+
+# ------------------------------------------------------------------ Animasyon
+func _fly(tile: int, up: bool, from: Vector2, to: Vector2, done: Callable) -> void:
+	var tv := TileView.new(tile, up)
+	tv.okey = okey
+	tv.size = _tile_size()
+	tv.top_level = true
+	tv.z_index = 30
+	overlay_layer.add_child(tv)
+	tv.global_position = from
+	var tw := tv.create_tween()
+	tw.tween_property(tv, "global_position", to, 0.28).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_callback(func():
+		tv.queue_free()
+		if done.is_valid():
+			done.call())
+
+
+func _animate_deal() -> void:
+	for id in rack.views:
+		var v: TileView = rack.views[id]
+		v.modulate.a = 0.0
+		var tw := v.create_tween()
+		tw.tween_interval(randf() * 0.35)
+		tw.tween_property(v, "modulate:a", 1.0, 0.2)
+
+
+func _show_indicator_flash(rel: int) -> void:
+	var p: PlayerPanel = panels[rel]
+	p.show_bubble("Gösterge!")
+	var tw := indicator_view.create_tween()
+	indicator_view.pivot_offset = indicator_view.size / 2.0
+	tw.tween_property(indicator_view, "scale", Vector2(1.3, 1.3), 0.15)
+	tw.tween_property(indicator_view, "scale", Vector2.ONE, 0.2)
+
+
+# ------------------------------------------------------------------ Etkileşim
+func _is_my_turn(phase: int) -> bool:
+	return not state.is_empty() and int(state.current) == my_seat and int(state.phase) == phase
+
+
+## Desteye / sol taşa dokunma veya sürükleme
+func _on_source_input(event: InputEvent, source: String) -> void:
+	if not _is_my_turn(OkeyGame.Phase.DRAW):
+		if event is InputEventMouseButton and event.pressed and source == "draw" \
+				and _is_my_turn(OkeyGame.Phase.DISCARD) and rack.selected_id >= 0:
+			_try_finish(rack.selected_id)
+		return
+	if source == "take" and int(state.tops[_seat(3)]) < 0:
+		return
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		if event.pressed:
+			_drag_source = source
+			_drag_press = event.global_position
+		elif _drag_source == source:
+			_drag_source = ""
+			var gp: Vector2 = event.global_position
+			if _drag_ghost:
+				var ghost_pos := _drag_ghost.global_position + _drag_ghost.size / 2.0
+				_drag_ghost.queue_free()
+				_drag_ghost = null
+				if rack.get_global_rect().grow(20).has_point(ghost_pos):
+					var slot := rack.slot_at(rack.get_global_transform().affine_inverse() * ghost_pos)
+					_pending_slot = slot if rack.slots[slot] == -1 else -1
+					Session.send({"t": source})
+			else:
+				Session.send({"t": source})
+	elif event is InputEventMouseMotion and _drag_source == source:
+		var gp2: Vector2 = event.global_position
+		if _drag_ghost == null and gp2.distance_to(_drag_press) > 10.0:
+			var tid := -1 if source == "draw" else int(state.tops[_seat(3)])
+			_drag_ghost = TileView.new(tid, source == "take")
+			_drag_ghost.okey = okey
+			_drag_ghost.size = _tile_size()
+			_drag_ghost.top_level = true
+			_drag_ghost.z_index = 40
+			overlay_layer.add_child(_drag_ghost)
+		if _drag_ghost:
+			_drag_ghost.global_position = gp2 - _drag_ghost.size / 2.0
+
+
+## Benim atma yerime dokunma: seçili taşı at
+func _on_my_spot_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		if _is_my_turn(OkeyGame.Phase.DISCARD) and rack.selected_id >= 0:
+			_discard(rack.selected_id)
+
+
+## Istaka dışına bırakılan taş
+func _on_rack_drop(tile_id: int, gpos: Vector2) -> bool:
+	if not _is_my_turn(OkeyGame.Phase.DISCARD):
+		return false
+	if spots[0].get_global_rect().grow(30).has_point(gpos):
+		_discard(tile_id)
+		return true
+	var pile_rect := Rect2(pile_view.global_position, _tile_size()).grow(30)
+	if pile_rect.has_point(gpos):
+		return _try_finish(tile_id)
+	return false
+
+
+func _on_tile_double_tapped(tile_id: int) -> void:
+	if _is_my_turn(OkeyGame.Phase.DISCARD):
+		_discard(tile_id)
+
+
+func _discard(tile_id: int) -> void:
+	if rack.views.has(tile_id):
+		var v: TileView = rack.views[tile_id]
+		var tw := v.create_tween()
+		tw.tween_property(v, "global_position", spots[0].global_position + Vector2(7, 7), 0.15)
+	Session.send({"t": "discard", "tile": tile_id})
+
+
+func _try_finish(tile_id: int) -> bool:
+	var hand: Array = rack.hand_ids()
+	var rest := hand.duplicate()
+	rest.erase(tile_id)
+	if not OkeyRules.check_win(rest, okey).won:
+		UIKit.toast(self, "Bu taşla elin bitmiyor!", Color("ff8a80"))
+		Sfx.play("error")
+		return false
+	Session.send({"t": "finish", "tile": tile_id})
+	return true
+
+
+func _on_finish_pressed() -> void:
+	if _finish_tile >= 0:
+		_try_finish(_finish_tile)
+
+
+func _update_finish_hint() -> void:
+	_finish_tile = -1
+	if not _is_my_turn(OkeyGame.Phase.DISCARD) or not Profile.auto_finish_hint:
+		btn_finish.visible = false
+		return
+	var hand: Array = rack.hand_ids()
+	if hand.size() != 15:
+		btn_finish.visible = false
+		return
+	# Seçili taşla bitiyorsa onu, yoksa herhangi bir taşı (önce okey)
+	var order: Array = []
+	if rack.selected_id >= 0:
+		order.append(rack.selected_id)
+	for id in hand:
+		if Tiles.is_wild(id, okey) and not order.has(id):
+			order.append(id)
+	for id in hand:
+		if not order.has(id):
+			order.append(id)
+	var tried := {}
+	for id in order:
+		var e := Tiles.effective(id, okey)
+		var key := "w" if Tiles.is_wild(id, okey) else str(Tiles.key_of(e.x, e.y))
+		if tried.has(key):
+			continue
+		tried[key] = true
+		var rest := hand.duplicate()
+		rest.erase(id)
+		if OkeyRules.check_win(rest, okey).won:
+			_finish_tile = id
+			break
+	btn_finish.visible = _finish_tile >= 0
+	if _finish_tile >= 0:
+		btn_finish.text = "BİTİR!\n(%s)" % Tiles.tile_name(_finish_tile)
+		btn_finish.add_theme_font_size_override("font_size", 17)
+
+
+func _auto_sort(sound: bool = true) -> void:
+	var ids := rack.hand_ids()
+	if ids.is_empty():
+		return
+	var arr := OkeyRules.best_arrangement(ids, okey)
+	# Kullanılmayan okeyleri en sona koy
+	rack.arrange(arr.groups, arr.leftover)
+	if sound:
+		Sfx.play("tile")
+
+
+func _auto_pairs() -> void:
+	var ids := rack.hand_ids()
+	if ids.is_empty():
+		return
+	var r := OkeyRules.best_pairs(ids, okey)
+	# Çiftleri yan yana, aralarında boşlukla diz
+	rack.arrange(r.pairs, r.leftover)
+	Sfx.play("tile")
+
+
+# ------------------------------------------------------------------ El sonu
+func _on_round_end(msg: Dictionary) -> void:
+	_turn_left = -1.0
+	for p in panels:
+		p.set_active(false)
+	var res: Dictionary = msg.result
+	var me := int(msg.get("seat", my_seat))
+	var winner := int(res.get("winner", -1))
+	_rounds_played += 1
+	Profile.add_stat("rounds")
+	if winner == me:
+		Profile.add_stat("rounds_won")
+		if res.get("okey_finish", false):
+			Profile.add_stat("okey_finishes")
+		if res.get("pairs", false):
+			Profile.add_stat("pairs_finishes")
+		Sfx.play("win")
+		Sfx.vibrate(120)
+	else:
+		Sfx.play("lose" if winner >= 0 else "turn")
+	_game_over = bool(msg.get("game_over", false))
+	if _game_over:
+		_on_game_over(msg)
+	Profile.save_profile()
+	_show_round_overlay(msg)
+
+
+func _on_game_over(msg: Dictionary) -> void:
+	var me := int(msg.get("seat", my_seat))
+	var standings: Array = msg.standings
+	var rank := standings.find(me)
+	Profile.add_stat("games")
+	if not Session.is_offline():
+		Profile.add_stat("online_games")
+	var reward := 0
+	if Session.is_offline():
+		var bet := Session.offline_bet
+		if rank == 0:
+			reward = bet * 4
+		elif rank == 1:
+			reward = bet
+	else:
+		reward = [400, 150, 50, 0][rank]
+	if rank == 0:
+		Profile.add_stat("games_won")
+	if reward > 0:
+		Profile.add_coins(reward)
+		Profile.add_stat("coins_won", reward)
+	msg["reward"] = reward
+	msg["rank"] = rank
+
+
+func _close_round_overlay() -> void:
+	if _round_overlay and is_instance_valid(_round_overlay):
+		UIKit.close_modal(_round_overlay)
+	_round_overlay = null
+	_round_countdown = -1.0
+	_round_countdown_label = null
+
+
+func _show_round_overlay(msg: Dictionary) -> void:
+	_close_round_overlay()
+	var res: Dictionary = msg.result
+	var names: Array = msg.names
+	var me := int(msg.get("seat", my_seat))
+	var winner := int(res.get("winner", -1))
+	var title := "El Bitti"
+	if _game_over:
+		title = "Oyun Bitti!"
+	var v := UIKit.modal(self, title, 820)
+	_round_overlay = v
+	var head := ""
+	if winner < 0:
+		head = "Deste bitti, el berabere."
+	else:
+		var how := "eli bitirdi"
+		if res.get("pairs", false) and res.get("okey_finish", false):
+			how = "çiftten okey atarak bitirdi"
+		elif res.get("pairs", false):
+			how = "çiftten bitirdi"
+		elif res.get("okey_finish", false):
+			how = "okey atarak bitirdi"
+		head = "%s %s! (Diğerleri -%d)" % ["Sen" if winner == me else names[winner], how, int(res.penalty)]
+	v.add_child(UIKit.label(head, 24, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER))
+	# Kazananın eli
+	if winner >= 0:
+		var hand_box := HFlowContainer.new()
+		hand_box.add_theme_constant_override("h_separation", 14)
+		hand_box.add_theme_constant_override("v_separation", 8)
+		var ok := Vector2i(int(msg.okey[0]), int(msg.okey[1]))
+		for g in res.groups:
+			var gb := HBoxContainer.new()
+			gb.add_theme_constant_override("separation", 2)
+			for id in g:
+				var tv := TileView.new(int(id), true)
+				tv.okey = ok
+				tv.custom_minimum_size = Vector2(36, 50)
+				tv.size = Vector2(36, 50)
+				gb.add_child(tv)
+			hand_box.add_child(gb)
+		var fin := int(res.get("finish_tile", -1))
+		if fin >= 0:
+			var fb := HBoxContainer.new()
+			fb.add_child(UIKit.label("Bitiren taş:", 18, UIKit.GOLD))
+			var ft := TileView.new(fin, true)
+			ft.okey = ok
+			ft.custom_minimum_size = Vector2(36, 50)
+			fb.add_child(ft)
+			hand_box.add_child(fb)
+		v.add_child(hand_box)
+	# Puan tablosu
+	var grid := GridContainer.new()
+	grid.columns = 3
+	grid.add_theme_constant_override("h_separation", 40)
+	var order: Array = msg.standings if _game_over else [0, 1, 2, 3]
+	for s in order:
+		var nm: String = names[s] + (" (Sen)" if s == me else "")
+		var col := UIKit.GOLD if s == me else Color.WHITE
+		grid.add_child(UIKit.label(nm, 22, col))
+		grid.add_child(UIKit.label("%d puan" % int(msg.scores[s]), 22, col))
+		var d := int(res.deltas[s]) if res.has("deltas") else 0
+		grid.add_child(UIKit.label(("%+d" % d) if d != 0 else "", 22, Color("ff8a80") if d < 0 else Color.WHITE))
+	var cc := CenterContainer.new()
+	cc.add_child(grid)
+	v.add_child(cc)
+	var buttons := HBoxContainer.new()
+	buttons.alignment = BoxContainer.ALIGNMENT_CENTER
+	buttons.add_theme_constant_override("separation", 16)
+	if _game_over:
+		var rank := int(msg.get("rank", 3))
+		var rtxt: String = ["Tebrikler, birinci oldun!", "İkinci oldun.", "Üçüncü oldun.", "Dördüncü oldun."][rank]
+		var reward := int(msg.get("reward", 0))
+		if reward > 0:
+			rtxt += "  +%d çip" % reward
+		v.add_child(UIKit.shadowed(UIKit.label(rtxt, 26, UIKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER)))
+		if Session.is_offline():
+			var again := UIKit.button("Tekrar Oyna", Color("2f8f57"), 22, Vector2(200, 56))
+			again.pressed.connect(_play_again)
+			buttons.add_child(again)
+		else:
+			var lobby := UIKit.button("Masaya Dön", Color("2f8f57"), 22, Vector2(200, 56))
+			lobby.pressed.connect(func(): _after_ad(func(): get_tree().change_scene_to_file("res://scenes/online_lobby.tscn")))
+			buttons.add_child(lobby)
+		var menu := UIKit.button("Ana Menü", Color("6b2f2f"), 22, Vector2(200, 56))
+		menu.pressed.connect(func(): _after_ad(_go_menu))
+		buttons.add_child(menu)
+	else:
+		_round_countdown = float(msg.get("next_in", 9.0))
+		_round_countdown_label = UIKit.label("", 19, Color(1, 1, 1, 0.7), HORIZONTAL_ALIGNMENT_CENTER)
+		v.add_child(_round_countdown_label)
+		var ready_btn := UIKit.button("Hazırım", Color("2f8f57"), 22, Vector2(200, 56))
+		ready_btn.pressed.connect(func():
+			ready_btn.disabled = true
+			ready_btn.text = "Bekleniyor..."
+			Session.send({"t": "ready_next"}))
+		buttons.add_child(ready_btn)
+		# Çevrimdışında her 4 elde bir geçiş reklamı
+		if Session.is_offline() and _rounds_played % 4 == 0:
+			Ads.try_show_interstitial()
+	v.add_child(buttons)
+
+
+func _after_ad(next: Callable) -> void:
+	if Ads.try_show_interstitial():
+		await Ads.interstitial_closed
+	next.call()
+
+
+func _play_again() -> void:
+	var bet := Session.offline_bet
+	if bet > 0 and not Profile.spend_coins(bet):
+		UIKit.toast(self, "Yeterli çipin yok!", Color("ff8a80"))
+		return
+	var settings := Session.local_room.settings.duplicate() if Session.local_room else {}
+	_after_ad(func():
+		_game_over = false
+		_rounds_played = 0
+		state = {}
+		Session.start_offline(settings, bet))
+
+
+func _go_menu() -> void:
+	Session.leave()
+	get_tree().change_scene_to_file("res://scenes/main_menu.tscn")
+
+
+# ------------------------------------------------------------------ Menü / sohbet
+func _on_menu() -> void:
+	var v := UIKit.modal(self, "Oyun Menüsü", 460)
+	var t := "Oyundan çıkarsan yerine bilgisayar oynar." if not Session.is_offline() else \
+		"Oyundan çıkarsan masadaki bahsi kaybedersin."
+	var l := UIKit.label(t, 20, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	v.add_child(l)
+	var hl := CheckButton.new()
+	hl.text = "Okey taşını işaretle"
+	hl.button_pressed = Profile.highlight_okey
+	hl.toggled.connect(func(on):
+		Profile.highlight_okey = on
+		Profile.save_profile()
+		rack.highlight_okey = on
+		rack.set_okey(okey))
+	v.add_child(hl)
+	var snd := CheckButton.new()
+	snd.text = "Ses"
+	snd.button_pressed = Profile.sound
+	snd.toggled.connect(func(on):
+		Profile.sound = on
+		Profile.save_profile())
+	v.add_child(snd)
+	var rules := UIKit.button("Kurallar", Color("2f5e8f"))
+	rules.pressed.connect(func():
+		UIKit.close_modal(v)
+		HelpDialog.show_rules(self))
+	v.add_child(rules)
+	var leave := UIKit.button("Oyundan Çık", Color("a33b3b"))
+	leave.pressed.connect(func():
+		_game_over = true
+		Session.leave_table()
+		if Session.mode == Session.Mode.ONLINE:
+			get_tree().change_scene_to_file("res://scenes/online_lobby.tscn")
+		else:
+			_go_menu())
+	v.add_child(leave)
+	var back := UIKit.button("Devam Et", Color("2f8f57"))
+	back.pressed.connect(func(): UIKit.close_modal(v))
+	v.add_child(back)
+
+
+func _on_chat() -> void:
+	var v := UIKit.modal(self, "Sohbet", 560)
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 10)
+	grid.add_theme_constant_override("v_separation", 10)
+	for phrase in QUICK_CHAT:
+		var b := UIKit.button(phrase, Color("2f5e8f"), 19, Vector2(250, 48))
+		b.pressed.connect(func():
+			_send_chat(phrase)
+			UIKit.close_modal(v))
+		grid.add_child(b)
+	v.add_child(grid)
+	if not Session.is_offline():
+		var h := HBoxContainer.new()
+		var le := LineEdit.new()
+		le.placeholder_text = "Mesaj yaz..."
+		le.max_length = 120
+		le.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		h.add_child(le)
+		var send := UIKit.button("Gönder", Color("2f8f57"), 20, Vector2(120, 48))
+		var do_send := func():
+			if le.text.strip_edges() != "":
+				_send_chat(le.text)
+			UIKit.close_modal(v)
+		send.pressed.connect(do_send)
+		le.text_submitted.connect(func(_t): do_send.call())
+		h.add_child(send)
+		v.add_child(h)
+	var close := UIKit.button("Kapat", Color("6b2f2f"))
+	close.pressed.connect(func(): UIKit.close_modal(v))
+	v.add_child(close)
+
+
+func _send_chat(text: String) -> void:
+	Session.send({"t": "chat", "text": text})
+
+
+func _on_chat_message(msg: Dictionary) -> void:
+	var seat := int(msg.get("seat", -1))
+	if seat < 0:
+		UIKit.toast(self, str(msg.text), UIKit.GOLD)
+		return
+	if state.is_empty():
+		return
+	Sfx.play("chat")
+	(panels[_rel(seat)] as PlayerPanel).show_bubble(str(msg.text))
+	# Çevrimdışında botlar bazen cevap verir
+	if Session.is_offline() and seat == my_seat and randf() < 0.6:
+		var replies := ["Sana da!", "Eyvallah", "Bakalım...", "Hadi hadi", "Sağ ol", "Göreceğiz!"]
+		var bot_rel := randi_range(1, 3)
+		await get_tree().create_timer(randf_range(0.8, 2.0)).timeout
+		if is_instance_valid(self) and not state.is_empty():
+			(panels[bot_rel] as PlayerPanel).show_bubble(replies[randi() % replies.size()])
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		if find_child("Modal", false, false) == null:
+			_on_menu()

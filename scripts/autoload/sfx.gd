@@ -1,0 +1,81 @@
+## Prosedürel ses efektleri (autoload "Sfx"). Harici ses dosyası gerekmez.
+extends Node
+
+const RATE := 22050
+
+var _streams := {}
+var _players: Array[AudioStreamPlayer] = []
+var _next := 0
+
+
+func _ready() -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	for i in 6:
+		var p := AudioStreamPlayer.new()
+		add_child(p)
+		_players.append(p)
+	_streams["tile"] = _make_click(0.045, 1800.0, 0.55)
+	_streams["draw"] = _make_click(0.06, 1200.0, 0.5)
+	_streams["discard"] = _make_click(0.08, 900.0, 0.7)
+	_streams["turn"] = _make_tone([880.0], 0.12, 0.25)
+	_streams["error"] = _make_tone([220.0, 180.0], 0.12, 0.3)
+	_streams["win"] = _make_tone([523.25, 659.25, 783.99, 1046.5], 0.14, 0.35)
+	_streams["lose"] = _make_tone([392.0, 330.0, 262.0], 0.18, 0.3)
+	_streams["coin"] = _make_tone([1318.5, 1760.0], 0.07, 0.25)
+	_streams["chat"] = _make_tone([1046.5], 0.06, 0.15)
+
+
+func play(sound_name: String) -> void:
+	if not Profile.sound or _players.is_empty() or not _streams.has(sound_name):
+		return
+	var p := _players[_next]
+	_next = (_next + 1) % _players.size()
+	p.stream = _streams[sound_name]
+	p.play()
+
+
+func vibrate(ms: int = 30) -> void:
+	if Profile.vibration and (OS.get_name() == "Android" or OS.get_name() == "iOS"):
+		Input.vibrate_handheld(ms)
+
+
+func _to_wav(samples: PackedFloat32Array) -> AudioStreamWAV:
+	var data := PackedByteArray()
+	data.resize(samples.size() * 2)
+	for i in samples.size():
+		data.encode_s16(i * 2, int(clampf(samples[i], -1.0, 1.0) * 32767.0))
+	var wav := AudioStreamWAV.new()
+	wav.format = AudioStreamWAV.FORMAT_16_BITS
+	wav.mix_rate = RATE
+	wav.stereo = false
+	wav.data = data
+	return wav
+
+
+## Taş "tık" sesi: filtrelenmiş gürültü + kısa rezonans
+func _make_click(length: float, freq: float, vol: float) -> AudioStreamWAV:
+	var n := int(RATE * length)
+	var s := PackedFloat32Array()
+	s.resize(n)
+	var lp := 0.0
+	for i in n:
+		var t := float(i) / RATE
+		var env := exp(-t * 60.0)
+		var noise := randf() * 2.0 - 1.0
+		lp = lp * 0.6 + noise * 0.4
+		s[i] = (lp * 0.6 + sin(TAU * freq * t) * 0.4) * env * vol
+	return _to_wav(s)
+
+
+func _make_tone(freqs: Array, note_len: float, vol: float) -> AudioStreamWAV:
+	var per := int(RATE * note_len)
+	var s := PackedFloat32Array()
+	s.resize(per * freqs.size())
+	for k in freqs.size():
+		var f: float = freqs[k]
+		for i in per:
+			var t := float(i) / RATE
+			var env := minf(1.0, t * 200.0) * exp(-t * 8.0)
+			s[k * per + i] = (sin(TAU * f * t) + 0.3 * sin(TAU * f * 2.0 * t)) * env * vol
+	return _to_wav(s)

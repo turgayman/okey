@@ -1,0 +1,16 @@
+# Godot
+.godot/
+*.translation
+/android/
+/build/
+/export/
+*.apk
+*.aab
+*.ipa
+*.tmp
+# AdMob eklentisinin geçici indirmeleri
+addons/admob/downloads/
+# Keystore / gizli bilgiler
+*.keystore
+*.jks
+export_credentials.cfg

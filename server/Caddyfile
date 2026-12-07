@@ -1,0 +1,5 @@
+# wss:// (TLS) için Caddy ters vekil örneği.
+# İstemcide sunucu adresi: wss://okey.alanadiniz.com
+okey.alanadiniz.com {
+	reverse_proxy 127.0.0.1:9080
+}
