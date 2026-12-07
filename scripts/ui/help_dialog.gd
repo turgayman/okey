@@ -44,6 +44,7 @@ Herkese 21 taş, dağıtana 22 taş verilir. Gösterge ve okey normal okeydeki g
 
 [b]El açmak[/b]
 • Istakanda dizdiğin geçerli per ve serilerin taş değerleri toplamı en az 101 olmalı (okey, yerine geçtiği taşın değerini alır).
+• Seride 1 yalnızca başta olur (1-2-3). [b]12-13-1 geçersizdir[/b].
 • Ya da en az [b]5 çift[/b] ile çiftten açabilirsin.
 • Açarken elinde atmak için en az bir taş kalmalı.
 • Grupları aralarında boşluk bırakarak diz; sayaç "Per: 87 / 101" gibi gösterir. 101'e ulaşınca "EL AÇ" düğmesi çıkar. "Seri Diz" en yüksek puanlı dizilimi yapar.

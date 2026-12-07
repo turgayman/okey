@@ -1,9 +1,9 @@
 ## 101 Okey kuralları (saf mantık).
-## - Per: aynı sayı, farklı renk, 3-4 taş.  Seri: aynı renk, ardışık en az 3 taş (12-13-1 geçerli).
+## - Per: aynı sayı, farklı renk, 3-4 taş.  Seri: aynı renk, ardışık en az 3 taş. 1 yalnızca başta olur (1-2-3); 12-13-1 geçersiz.
 ## - Okey (joker) her taşın yerine geçer; sahte okey okeyin değerini alır.
 ## - El açmak için perlerin toplamı en az 101 puan ya da en az 5 çift olmalı.
 ## Per sözlüğü: {"type": "set"/"run"/"pair", "tiles": [id], "vals": [[renk, konum]]}
-## Seride konum 1..14'tür; 14, 13'ten sonra gelen 1 demektir (değeri 1 puan).
+## Seride konum 1..13'tür (101'de 13'ten sonra 1 gelmez).
 class_name Rules101
 extends RefCounted
 
@@ -83,21 +83,13 @@ static func _try_run(reals: Array, wilds: Array, okey: Vector2i) -> Dictionary:
 	var best_start := -1
 	var best_map := {}
 	# Okeyler mümkün olan en yüksek değerleri alsın: büyük başlangıçtan dene
-	for start in range(15 - n, 0, -1):
+	for start in range(14 - n, 0, -1):
 		var end := start + n - 1
 		var pos_map := {}
 		var ok := true
 		for id in reals:
 			var v := Tiles.effective(id, okey).y
 			var pos := v
-			if v == 1:
-				if start == 1:
-					pos = 1
-				elif end == 14:
-					pos = 14
-				else:
-					ok = false
-					break
 			if pos < start or pos > end or pos_map.has(pos):
 				ok = false
 				break
@@ -201,7 +193,7 @@ static func can_add(meld: Dictionary, tile: int, okey: Vector2i) -> Dictionary:
 	var s := int(vals[0][1])
 	var en := int(vals[-1][1])
 	if wild:
-		if en < 14:
+		if en < 13:
 			tiles.append(tile)
 			vals.append([c, en + 1])
 		elif s > 1:
@@ -218,9 +210,6 @@ static func can_add(meld: Dictionary, tile: int, okey: Vector2i) -> Dictionary:
 	elif en < 13 and e.y == en + 1:
 		tiles.append(tile)
 		vals.append([c, en + 1])
-	elif en == 13 and e.y == 1:
-		tiles.append(tile)
-		vals.append([c, 14])
 	else:
 		return {}
 	return {"meld": {"type": mtype, "tiles": tiles, "vals": vals}, "swap": -1}
@@ -275,9 +264,10 @@ static func _melds_for(counts: PackedInt32Array, w: int, c: int, n: int) -> Arra
 		keys.append(k0)
 		pts += n
 		var taken := {k0: 1}
-		for pos in range(n + 1, 15):
-			var real := 1 if pos == 14 else pos
-			var kk := Tiles.key_of(c, real)
+		if keys.size() >= 3:  # ör. okey-okey-13
+			result.append({"keys": keys.duplicate(), "wild": used, "points": pts})
+		for pos in range(n + 1, 14):
+			var kk := Tiles.key_of(c, pos)
 			var avail := counts[kk] - int(taken.get(kk, 0))
 			if avail > 0:
 				keys.append(kk)
@@ -290,28 +280,6 @@ static func _melds_for(counts: PackedInt32Array, w: int, c: int, n: int) -> Arra
 			pts += pos_value(pos)
 			if keys.size() >= 3:
 				result.append({"keys": keys.duplicate(), "wild": used, "points": pts})
-	# 1, 13'ten sonra
-	if n == 1:
-		for p in range(12, 1, -1):
-			var used2 := 0
-			var keys2: Array = []
-			var pts2 := 1
-			var ok := true
-			for pos in range(p, 14):
-				var kk2 := Tiles.key_of(c, pos)
-				if counts[kk2] > 0:
-					keys2.append(kk2)
-				elif used2 < w:
-					used2 += 1
-					keys2.append(-1)
-				else:
-					ok = false
-					break
-				pts2 += pos
-			if not ok:
-				break
-			keys2.append(k0)
-			result.append({"keys": keys2, "wild": used2, "points": pts2})
 	return result
 
 

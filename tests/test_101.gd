@@ -30,8 +30,14 @@ func _init() -> void:
 	check(m.type == "set" and Rules101.meld_points(m) == 30, "per 10-10-10 = 30")
 	m = Rules101.make_meld([t(Y, 11), t(Y, 12), wild], okey)
 	check(m.type == "run" and Rules101.meld_points(m) == 36, "seri 11-12-okey -> 11-12-13 = 36")
-	m = Rules101.make_meld([t(Y, 12), t(Y, 13), t(Y, 1)], okey)
-	check(m.type == "run" and Rules101.meld_points(m) == 26, "seri 12-13-1 = 26")
+	check(Rules101.make_meld([t(Y, 12), t(Y, 13), t(Y, 1)], okey).is_empty(), "101'de 12-13-1 geçersiz")
+	m = Rules101.make_meld([t(Y, 1), t(Y, 2), t(Y, 3)], okey)
+	check(m.type == "run" and Rules101.meld_points(m) == 6, "seri 1-2-3 = 6")
+	m = Rules101.make_meld([t(Y, 12), t(Y, 13), wild], okey)
+	check(m.type == "run" and int(m.vals[0][1]) == 11, "12-13-okey -> 11-12-13 (okey 1 olmaz)")
+	var top := Rules101.make_meld([t(K, 11), t(K, 12), t(K, 13)], okey)
+	check(Rules101.can_add(top, t(K, 1), okey).is_empty(), "13'ün arkasına 1 işlenmez")
+	check(not Rules101.can_add(top, t(K, 10), okey).is_empty(), "11-12-13'e 10 işlenir")
 	check(Rules101.make_meld([t(Y, 13), t(Y, 1), t(Y, 2)], okey).is_empty(), "13-1-2 geçersiz")
 	check(Rules101.make_meld([t(Y, 3), t(B, 3), t(Y, 3, 1)], okey).is_empty(), "aynı renk iki kez per olmaz")
 	m = Rules101.make_meld([t(K, 4), wild, t(K, 6)], okey)
@@ -52,6 +58,9 @@ func _init() -> void:
 	var hand := [t(Y, 10), t(B, 10), t(K, 10), t(R, 11), t(R, 12), t(R, 13), t(Y, 1), t(Y, 2)]
 	var b := Rules101.best_melds(hand, okey)
 	check(b.points == 66 and b.leftover.size() == 2, "best_melds 30 + 36 = 66")
+	var hand2 := [t(B, 12), t(B, 13), t(B, 1), t(K, 12), t(K, 13), t(K, 1), t(R, 1), t(R, 2), t(R, 3)]
+	var b2 := Rules101.best_melds(hand2, okey)
+	check(b2.points == 6 and b2.groups.size() == 1, "best_melds 12-13-1 kullanmaz, yalnız 1-2-3")
 
 	# --- Puan ve akış
 	var g := Game101.new(42)
