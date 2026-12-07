@@ -30,17 +30,19 @@ func _ready() -> void:
 		"lobby":
 			OnlineLobbyArgs.mode = "lan"
 			get_tree().change_scene_to_file.call_deferred("res://scenes/online_lobby.tscn")
-		"roundend", "gameover":
+		"roundend", "gameover", "roundwin", "gamewin":
 			Session.start_offline({"bot_level": 1, "points": 20, "turn_time": 0, "bot_speed": 1.0}, 500)
 			get_tree().change_scene_to_file.call_deferred("res://scenes/table.tscn")
 			await get_tree().create_timer(1.0).timeout
 			var t := func(c, n): return c * 13 + n - 1
 			var groups := [[t.call(1, 1), t.call(1, 2), t.call(1, 3)], [t.call(2, 7), t.call(2, 8), t.call(2, 9), t.call(2, 10)],
 				[t.call(3, 11), t.call(1, 11), t.call(2, 11)], [t.call(3, 12), t.call(3, 13), t.call(3, 1), Tiles.FAKE_A]]
-			Session.message.emit({"t": "round_end", "seat": 0, "round": 3, "game_over": shot == "gameover",
-				"result": {"winner": 2, "finish_tile": t.call(0, 9), "pairs": false, "okey_finish": true,
-					"groups": groups, "penalty": 4, "deltas": [-4, -4, 0, -4], "draw": false},
-				"hands": [], "scores": [12, 8, 18, 14], "standings": [2, 3, 0, 1],
+			var win := shot == "roundwin" or shot == "gamewin"
+			Session.message.emit({"t": "round_end", "seat": 0, "round": 3, "game_over": shot.begins_with("game"),
+				"result": {"winner": 0 if win else 2, "finish_tile": t.call(0, 9), "pairs": false, "okey_finish": true,
+					"groups": groups, "penalty": 4, "deltas": [0, -4, -4, -4] if win else [-4, -4, 0, -4], "draw": false},
+				"hands": [], "scores": [18, 8, 12, 14] if win else [12, 8, 18, 14],
+				"standings": [0, 3, 2, 1] if win else [2, 3, 0, 1],
 				"names": ["Sen", "Ahmet", "Zeynep", "Kemal"], "indicator": 5, "okey": [0, 7], "next_in": 9.0})
 		"table", "table2":
 			Session.start_offline({"bot_level": 1, "points": 20, "turn_time": 0,

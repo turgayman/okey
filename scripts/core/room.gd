@@ -8,7 +8,7 @@ signal changed(room: Room)
 
 const BOT_NAMES := ["Ahmet", "Ayşe", "Mehmet", "Fatma", "Kemal", "Zeynep", "Hasan", "Elif",
 	"Murat", "Selin", "Osman", "Derya", "Cem", "Leyla", "Burak", "Nur"]
-const NEXT_ROUND_DELAY := 9.0
+const NEXT_ROUND_DELAY := 13.0  # el sonu sinematiği (~3-5 sn) + sonuç penceresi
 
 var room_id := 0
 var room_name := "Masa"

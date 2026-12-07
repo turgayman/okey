@@ -35,6 +35,8 @@ var _round_countdown_label: Label = null
 var _game_over := false
 var _rounds_played := 0
 var _status_y := 400.0
+var _cinematic: RoundCinematic = null
+var _round_end_ms := 0
 
 
 func _ready() -> void:
@@ -625,15 +627,56 @@ func _on_round_end(msg: Dictionary) -> void:
 			Profile.add_stat("okey_finishes")
 		if res.get("pairs", false):
 			Profile.add_stat("pairs_finishes")
-		Sfx.play("win")
 		Sfx.vibrate(120)
-	else:
-		Sfx.play("lose" if winner >= 0 else "turn")
 	_game_over = bool(msg.get("game_over", false))
 	if _game_over:
 		_on_game_over(msg)
 	Profile.save_profile()
-	_show_round_overlay(msg)
+	_play_cinematic(msg)
+
+
+## El sonu sinematiği; bitince (ya da dokununca) sonuç penceresi açılır.
+func _play_cinematic(msg: Dictionary) -> void:
+	_close_round_overlay()
+	_round_end_ms = Time.get_ticks_msec()
+	status_label.text = ""
+	status_label.visible = false
+	var res: Dictionary = msg.result
+	var names: Array = msg.names
+	var me := int(msg.get("seat", my_seat))
+	var winner := int(res.get("winner", -1))
+	var d := {"winner": winner >= 0, "i_won": winner == me, "shake_target": self,
+		"game_over": _game_over, "rank": int(msg.get("rank", 3)), "reward": int(msg.get("reward", 0))}
+	if winner < 0:
+		d.title = "DESTE BİTTİ"
+		d.subtitle = "El berabere"
+	else:
+		var pairs: bool = res.get("pairs", false)
+		var okf: bool = res.get("okey_finish", false)
+		d.title = "ÇİFTTEN OKEYLE BİTTİ!" if pairs and okf else ("ÇİFTTEN BİTTİ!" if pairs else ("OKEY ATARAK BİTTİ!" if okf else "EL BİTTİ!"))
+		d.subtitle = "Tebrikler, kazandın!" if winner == me else "%s kazandı" % names[winner]
+		var wp: PlayerPanel = panels[_rel(winner)]
+		d.from_pos = wp.position + wp.avatar_view.position + wp.avatar_view.size / 2.0
+		d.avatar_color = wp.avatar_view.color
+		d.avatar_letter = wp.avatar_view.letter
+		d.winner_name = "Sen" if winner == me else str(names[winner])
+		d.groups = res.get("groups", [])
+		d.finish_tile = int(res.get("finish_tile", -1))
+		d.okey = Vector2i(int(msg.okey[0]), int(msg.okey[1]))
+		var fl: Array = []
+		if res.has("deltas"):
+			for s in 4:
+				var dl := int(res.deltas[s])
+				if dl != 0:
+					var p: PlayerPanel = panels[_rel(s)]
+					fl.append({"pos": p.position + Vector2(p.size.x / 2.0, -10.0), "delta": dl})
+		d.floaters = fl
+	_cinematic = RoundCinematic.play(self, d)
+	var token := _round_end_ms
+	_cinematic.finished.connect(func():
+		_cinematic = null
+		if token == _round_end_ms and is_inside_tree():
+			_show_round_overlay(msg))
 
 
 func _on_game_over(msg: Dictionary) -> void:
@@ -663,6 +706,10 @@ func _on_game_over(msg: Dictionary) -> void:
 
 
 func _close_round_overlay() -> void:
+	if _cinematic and is_instance_valid(_cinematic):
+		_round_end_ms = -1  # sinematik bitince pencere açılmasın
+		_cinematic.queue_free()
+	_cinematic = null
 	if _round_overlay and is_instance_valid(_round_overlay):
 		UIKit.close_modal(_round_overlay)
 	_round_overlay = null
@@ -757,7 +804,7 @@ func _show_round_overlay(msg: Dictionary) -> void:
 		menu.pressed.connect(func(): _after_ad(_go_menu))
 		buttons.add_child(menu)
 	else:
-		_round_countdown = float(msg.get("next_in", 9.0))
+		_round_countdown = float(msg.get("next_in", 9.0)) - (Time.get_ticks_msec() - _round_end_ms) / 1000.0
 		_round_countdown_label = UIKit.label("", 19, Color(1, 1, 1, 0.7), HORIZONTAL_ALIGNMENT_CENTER)
 		v.add_child(_round_countdown_label)
 		var ready_btn := UIKit.button("Hazırım", Color("2f8f57"), 22, Vector2(200, 56))

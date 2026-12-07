@@ -8,11 +8,15 @@ const RATE := 22050
 const SFX_DIR := "res://assets/sfx/"
 ## ad -> [dosya öneki, varyasyon sayısı, ses (dB), perde sapması]
 const SAMPLED := {
-	"tile": ["place", 4, -3.0, 0.06],
-	"discard": ["discard", 4, 0.0, 0.05],
+	"tile": ["place", 5, -3.0, 0.06],
+	"discard": ["discard", 5, 0.0, 0.05],
 	"draw": ["draw", 3, -2.0, 0.05],
 	"click": ["click", 2, -8.0, 0.04],
 	"shuffle": ["shuffle", 1, -3.0, 0.03],
+	"whoosh": ["whoosh", 1, -4.0, 0.03],
+	"slam": ["slam", 1, 0.0, 0.03],
+	"sparkle": ["sparkle", 1, -6.0, 0.02],
+	"coins": ["coins", 1, -6.0, 0.03],
 }
 
 var _streams := {}
