@@ -14,3 +14,4 @@ addons/admob/downloads/
 *.keystore
 *.jks
 export_credentials.cfg
+__pycache__/
