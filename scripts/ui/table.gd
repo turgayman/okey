@@ -148,7 +148,15 @@ func _build() -> void:
 	rack.drop_handler = _on_rack_drop
 	rack.tile_double_tapped.connect(_on_tile_double_tapped)
 	rack.layout_changed.connect(_update_finish_hint)
+	rack.layout_changed.connect(func():
+		if (is101 and rack.compact) != _compact_laid:
+			_layout.call_deferred())
 	rack.selection_changed.connect(_on_rack_selection)
+	rack.drag_moved.connect(_on_rack_drag_moved)
+	# panel yazısı uzayınca (ör. "• Açtı") kenar panelleri ekranın içinde kalsın
+	for p in panels:
+		p.resized.connect(_queue_layout)
+	rack.drag_finished.connect(_on_rack_drag_finished)
 	add_child(rack)
 
 	btn_sort = UIKit.button("Seri Diz", "wood", 19, Vector2(110, 50))
@@ -203,6 +211,9 @@ func _layout() -> void:
 	# Istaka ekranın neredeyse tamamını kaplar; taşlar büyük ve rahat dokunulur.
 	var rack_h := clampf(H * 0.335, 180.0, 260.0)
 	var row_h := rack_h * 0.42
+	_compact_laid = is101 and rack.compact
+	if _compact_laid:
+		rack_h = row_h / 0.8 + 6.0
 	var tile_w := row_h / 1.375
 	var rack_w := minf(W - 24.0, 15.0 * (tile_w + 5.0) / 0.94)
 	rack.position = Vector2((W - rack_w) / 2.0, H - rack_h - 4.0)
@@ -276,15 +287,41 @@ func _layout() -> void:
 	meld_area.visible = is101
 	if is101:
 		# 101: deste ve gösterge üst oyuncunun iki yanında; ortası açılan perlere ayrılır
+		# Yan oyuncular yukarı çıkar; atılan taş yerleri onların altına (köşelere) toplanır,
+		# böylece perler ekranın tüm genişliğini kullanır.
+		var sts := (ts * 0.72).floor()
+		var ssz := sts + Vector2(12, 12)
 		var p2w: float = panels[2].size.x
 		var ty2 := play_top + 6.0
-		pile_view.position = Vector2(W / 2.0 - p2w / 2.0 - 18.0 - ts.x, ty2)
-		indicator_view.position = Vector2(W / 2.0 + p2w / 2.0 + 18.0, ty2)
-		il.position = indicator_view.position + Vector2(-20, ts.y + 2)
-		var mx0 := lx + spot_size.x + 12.0
-		var mx1 := rx - 12.0
-		var my0 := ty2 + ts.y + 30.0
-		var my1 := rack.position.y - 52.0
+		var side_top := play_top + 66.0
+		panels[3].position = Vector2(18, side_top)
+		panels[1].position = Vector2(W - panels[1].size.x - 18, side_top)
+		var lcol := maxf(panels[3].size.x, ssz.x * 2.0 + 8.0)
+		var rcol := maxf(panels[1].size.x, ssz.x * 2.0 + 8.0)
+		var sy := side_top + maxf(panels[3].size.y, panels[1].size.y) + 8.0
+		# sol: [sol oyuncunun attığı (alınacak)] [üsttekinin attığı]; sağ: [sağdakinin attığı] [benim attığım]
+		var spos101 := [Vector2(W - 18 - ssz.x, sy), Vector2(W - 18 - ssz.x * 2.0 - 8.0, sy),
+			Vector2(18 + ssz.x + 8.0, sy), Vector2(18, sy)]
+		for rel in 4:
+			spots[rel].position = spos101[rel]
+			spots[rel].size = ssz
+			spot_tiles[rel].size = sts
+			spot_tiles[rel].position = Vector2(6, 6)
+		pile_view.size = sts
+		for c in pile_view.get_children():
+			if c is TileView:
+				c.size = sts
+		pile_label.position = Vector2(-10, sts.y + 2)
+		pile_label.size = Vector2(sts.x + 20, 24)
+		pile_view.position = Vector2(W / 2.0 - p2w / 2.0 - 22.0 - sts.x, ty2)
+		indicator_view.size = sts
+		indicator_view.position = Vector2(W / 2.0 + p2w / 2.0 + 22.0, ty2)
+		il.position = indicator_view.position + Vector2(-20, sts.y + 2)
+		il.size = Vector2(sts.x + 40, 24)
+		var mx0 := 18.0 + lcol + 14.0
+		var mx1 := minf(W - 18.0 - rcol, W - 12.0 - colw) - 14.0
+		var my0 := maxf(ty2 + sts.y + 28.0, panels[2].position.y + panels[2].size.y + 8.0)
+		var my1 := rack.position.y - 46.0
 		meld_area.position = Vector2(mx0, my0)
 		meld_area.size = Vector2(maxf(mx1 - mx0, 100.0), maxf(my1 - my0, 60.0))
 		_status_y = rack.position.y - 44.0
@@ -359,6 +396,7 @@ func _apply_state(view: Dictionary, event: Dictionary) -> void:
 		_layout()
 	okey = Vector2i(int(view.okey[0]), int(view.okey[1]))
 	var etype := str(event.get("type", ""))
+	_sync_compact((view.hand as Array).size(), etype == "deal" or first)
 	var eseat := int(event.get("seat", -1))
 	if etype == "deal" or first:
 		_close_round_overlay()
@@ -813,6 +851,50 @@ func _on_rack_selection(id: int) -> void:
 	meld_area.set_highlight(idx)
 
 
+## 101'de az taş kalınca ıstaka tek sıraya iner, perlere daha çok yer kalır.
+func _sync_compact(hand_n: int, reset: bool) -> void:
+	var want := false
+	if is101 and not reset:
+		want = hand_n <= 12 or (rack.compact and hand_n <= 14)
+	if want != rack.compact:
+		rack.set_compact(want)
+	if (is101 and rack.compact) != _compact_laid:
+		_layout()
+
+
+var _drag_hl := false
+var _compact_laid := false
+var _layout_queued := false
+
+
+func _queue_layout() -> void:
+	if _layout_queued:
+		return
+	_layout_queued = true
+	(func():
+		_layout_queued = false
+		_layout()).call_deferred()
+
+
+## Taş sürüklenirken işlenebileceği perler parlar, üstünde durulan per yeşillenir.
+func _on_rack_drag_moved(tile_id: int, gp: Vector2) -> void:
+	if not is101 or state.is_empty() or not state.has("melds"):
+		return
+	if not _drag_hl:
+		_drag_hl = true
+		_on_rack_selection(tile_id)
+	var mi := meld_area.meld_at_global(gp)
+	meld_area.set_hover(mi if meld_area.highlight.has(mi) else -1)
+
+
+func _on_rack_drag_finished() -> void:
+	if not _drag_hl:
+		return
+	_drag_hl = false
+	meld_area.set_hover(-1)
+	_on_rack_selection(rack.selected_id)
+
+
 func _on_meld_tapped(i: int) -> void:
 	if _is_my_turn(OkeyGame.Phase.DISCARD) and rack.selected_id >= 0:
 		_try_add(rack.selected_id, i)
@@ -827,8 +909,30 @@ func _try_add(tile: int, mi: int) -> bool:
 		UIKit.toast(self, "Bu taş bu pere işlenmez.", Color("ff8a80"))
 		Sfx.play("error")
 		return false
+	_fly_to_meld(tile, mi)
 	Session.send({"t": "add", "tile": tile, "meld": mi})
 	return true
+
+
+## İşlenen taş ıstakadan pere doğru uçar (sunucu cevabı gelince per yeniden çizilir).
+func _fly_to_meld(tile: int, mi: int) -> void:
+	var r := meld_area.meld_global_rect(mi)
+	if r.size == Vector2.ZERO:
+		return
+	var ghost := TileView.new(tile, true)
+	ghost.okey = okey
+	ghost.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ghost.size = _tile_size()
+	ghost.z_index = 20
+	add_child(ghost)
+	ghost.global_position = rack.view_global_pos(tile)
+	var target_size := meld_area.tile_size()
+	var dest := r.position + Vector2(r.size.x + 2.0, 4.0)
+	var tw := ghost.create_tween().set_parallel()
+	tw.tween_property(ghost, "global_position", dest, 0.28).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(ghost, "size", target_size, 0.28)
+	tw.chain().tween_property(ghost, "modulate:a", 0.0, 0.12)
+	tw.chain().tween_callback(ghost.queue_free)
 
 
 # ------------------------------------------------------------------ El sonu

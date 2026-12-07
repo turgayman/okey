@@ -70,6 +70,44 @@ func _ready() -> void:
 			g.current = 0
 			g.phase = OkeyGame.Phase.DISCARD
 			room._send_state(0, {"type": "deal"})
+		"t101full":
+			# Herkes açmış, bende 9 taş kaldı (tek sıra ıstaka), işlenebilir taş seçili
+			Session.start_offline({"bot_level": 1, "points": 20, "turn_time": 0,
+				"bot_speed": 0.05, "mode": "101", "rounds": 5}, 0)
+			get_tree().change_scene_to_file.call_deferred("res://scenes/table.tscn")
+			await get_tree().create_timer(0.8).timeout
+			var room2: Room = Session.local_room
+			var g2: Game101 = room2.game
+			var t3 := func(c, n, k = 0): return k * 52 + c * 13 + n - 1
+			g2.okey = Vector2i(2, 6)
+			var mk := func(owner, ids):
+				var m: Dictionary = Rules101.make_meld(ids, g2.okey) if ids.size() > 2 else Rules101.make_pair(ids, g2.okey)
+				m["owner"] = owner
+				return m
+			g2.melds = [mk.call(0, [t3.call(0, 10), t3.call(0, 11), t3.call(0, 12), t3.call(0, 13)]),
+				mk.call(0, [t3.call(1, 9), t3.call(2, 9), t3.call(0, 9)]),
+				mk.call(1, [t3.call(3, 1), t3.call(3, 2), t3.call(3, 3), t3.call(3, 4), t3.call(3, 5)]),
+				mk.call(1, [t3.call(0, 7), t3.call(1, 7), t3.call(2, 7)]),
+				mk.call(2, [t3.call(1, 3, 1), t3.call(1, 4), t3.call(1, 5, 1), t3.call(1, 6)]),
+				mk.call(2, [t3.call(0, 8), t3.call(2, 8), t3.call(3, 8)]),
+				mk.call(3, [t3.call(2, 5), t3.call(2, 5, 1)]), mk.call(3, [t3.call(3, 11), t3.call(3, 11, 1)]),
+				mk.call(3, [t3.call(1, 12), t3.call(1, 12, 1)]), mk.call(3, [t3.call(0, 2), t3.call(0, 2, 1)]),
+				mk.call(3, [t3.call(2, 2), t3.call(2, 2, 1)])]
+			g2.hands[0] = [t3.call(3, 9), t3.call(3, 6), t3.call(2, 11), t3.call(2, 12), t3.call(2, 13),
+				t3.call(1, 1), t3.call(0, 4), t3.call(2, 3, 1), t3.call(1, 10, 1)]
+			for s2 in 4:
+				g2.opened[s2] = true
+				g2.open_kind[s2] = "pairs" if s2 == 3 else "sets"
+			g2.current = 0
+			g2.phase = OkeyGame.Phase.DISCARD
+			room2._send_state(0, {"type": "deal"})
+			room2._send_state(0, {"type": "draw", "seat": 0})
+			await get_tree().create_timer(0.6).timeout
+			var tbl := get_tree().current_scene
+			tbl.rack.select(t3.call(3, 9))
+			if OS.has_environment("OKEY_SHOT_HOVER"):
+				var r: Rect2 = tbl.meld_area.meld_global_rect(1)
+				tbl._on_rack_drag_moved(t3.call(3, 9), r.get_center())
 		"pen_me", "pen_other":
 			Session.start_offline({"bot_level": 1, "points": 20, "turn_time": 0,
 				"bot_speed": 0.05, "mode": "101", "rounds": 5}, 0)

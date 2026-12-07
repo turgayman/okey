@@ -5,6 +5,8 @@ extends Control
 signal tile_double_tapped(tile_id: int)
 signal selection_changed(tile_id: int)
 signal layout_changed
+signal drag_moved(tile_id: int, global_pos: Vector2)
+signal drag_finished
 
 const COLS := 15
 const ROWS := 2
@@ -18,6 +20,8 @@ var highlight_okey := true
 var drop_handler: Callable
 var selected_id := -1
 var interactive := true
+## Tek sıra (az taş kalınca): yalnızca ilk sıra kullanılır, ıstaka yarı yüksekliktedir.
+var compact := false
 
 var _drag_id := -1
 var _drag_offset := Vector2.ZERO
@@ -45,6 +49,9 @@ func _geom() -> Dictionary:
 	var cw := (size.x - pad * 2.0) / COLS
 	var shelf := [size.y * 0.47, size.y * 0.93]
 	var row_h := size.y * 0.42
+	if compact:
+		shelf = [size.y * 0.86, size.y * 0.86]
+		row_h = size.y * 0.8
 	var tw := minf(cw - 3.0, row_h / 1.375)
 	return {"pad": pad, "cw": cw, "shelf": shelf, "ts": Vector2(tw, tw * 1.375)}
 
@@ -66,12 +73,17 @@ func slot_rect(i: int) -> Rect2:
 func slot_at(local: Vector2) -> int:
 	var g := _geom()
 	var col := clampi(int((local.x - g.pad) / g.cw), 0, COLS - 1)
-	var row := 0 if local.y < g.shelf[0] + 4.0 else 1
+	var row := 0 if compact or local.y < g.shelf[0] + 4.0 else 1
 	return row * COLS + col
 
 
 func _draw() -> void:
-	draw_texture_rect(UIKit.tex("rack.png"), Rect2(Vector2.ZERO, size), false)
+	var rt := UIKit.tex("rack.png")
+	if compact:
+		var ts := rt.get_size()
+		draw_texture_rect_region(rt, Rect2(Vector2.ZERO, size), Rect2(0, ts.y * 0.5, ts.x, ts.y * 0.5))
+	else:
+		draw_texture_rect(rt, Rect2(Vector2.ZERO, size), false)
 	if _dragging and _hover_slot >= 0:
 		var hr := slot_rect(_hover_slot)
 		var hs := StyleBoxFlat.new()
@@ -113,6 +125,11 @@ func set_hand(ids: Array, preferred_slot: int = -1, from_global: Vector2 = Vecto
 			preferred_slot = -1
 		if slot < 0:
 			slot = _isolated_empty() if incremental else _first_empty()
+		if slot < 0 and compact:
+			# tek sıra doldu: iki sıraya dön
+			compact = false
+			queue_redraw()
+			slot = _first_empty()
 		if slot < 0:
 			continue
 		slots[slot] = id
@@ -144,8 +161,33 @@ func _remove_view(id: int) -> void:
 
 
 ## Grupları birleştirmeyen (iki yanı da boş) bir yuva; sağ alttan başlayarak.
+func _limit() -> int:
+	return COLS * (1 if compact else ROWS)
+
+
+## Tek sıra moduna geç/çık; ikinci sıradaki taşlar ilk sıraya taşınır.
+func set_compact(on: bool) -> void:
+	if on == compact:
+		return
+	compact = on
+	if on:
+		var moved: Array = []
+		for i in range(COLS, slots.size()):
+			if slots[i] != -1:
+				moved.append(slots[i])
+				slots[i] = -1
+		for id in moved:
+			var slot := _isolated_empty()
+			if slot < 0:
+				slot = _first_empty()
+			if slot >= 0:
+				slots[slot] = id
+	_relayout(false)
+	layout_changed.emit()
+
+
 func _isolated_empty() -> int:
-	for i in range(slots.size() - 1, -1, -1):
+	for i in range(_limit() - 1, -1, -1):
 		if slots[i] != -1:
 			continue
 		var col := i % COLS
@@ -157,7 +199,7 @@ func _isolated_empty() -> int:
 
 
 func _first_empty() -> int:
-	for i in slots.size():
+	for i in _limit():
 		if slots[i] == -1:
 			return i
 	return -1
@@ -254,7 +296,7 @@ func arrange(groups: Array, leftover: Array) -> void:
 		var col := pos % COLS
 		if col + n > COLS and n <= COLS:
 			pos = (pos / COLS + 1) * COLS
-		if pos + n > COLS * ROWS:
+		if pos + n > _limit():
 			break
 		for id in g:
 			new_slots[pos] = id
@@ -275,7 +317,7 @@ func arrange(groups: Array, leftover: Array) -> void:
 		var cb := Tiles.color_of(b) * 20 + Tiles.number_of(b)
 		return ca < cb)
 	var free_slots: Array = []
-	for i in new_slots.size():
+	for i in _limit():
 		if new_slots[i] == -1:
 			free_slots.append(i)
 	# Kalanları ikinci sıranın sonundan geriye doğru yerleştir
@@ -341,6 +383,7 @@ func _gui_input(event: InputEvent) -> void:
 				_dragging = false
 				_hover_slot = -1
 				queue_redraw()
+				drag_finished.emit()
 				_end_drag(id2, event.position)
 			else:
 				_on_tap(id2)
@@ -358,6 +401,7 @@ func _gui_input(event: InputEvent) -> void:
 			var inside := Rect2(Vector2(0, -20), size + Vector2(0, 40)).has_point(event.position)
 			_hover_slot = slot_at(event.position) if inside else -1
 			queue_redraw()
+			drag_moved.emit(_drag_id, get_global_transform() * event.position)
 		accept_event()
 
 

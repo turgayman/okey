@@ -14,6 +14,10 @@ var _rects: Array = []  # per index -> Rect2
 var _headers: Array = []  # [Rect2, text, owner_rel]
 var _known := {}  # daha önce gösterilen taşlar (yeni gelenler canlanır)
 var _tile_w := 30.0
+var hover := -1  # sürüklenen taşın üstünde durduğu per
+var _pulse := 0.0
+
+const MAX_TILE_W := 52.0
 
 const OWNER_COLORS := [Color("ffd23f"), Color("7fd1ff"), Color("ff9b8a"), Color("a6f08a")]
 
@@ -46,6 +50,33 @@ func set_highlight(indices: Array) -> void:
 	highlight.clear()
 	for i in indices:
 		highlight[int(i)] = true
+	if highlight.is_empty():
+		hover = -1
+	queue_redraw()
+
+
+func set_hover(i: int) -> void:
+	if i != hover:
+		hover = i
+		queue_redraw()
+
+
+## Perin ekrandaki dikdörtgeni (taş uçurma animasyonu için)
+func meld_global_rect(i: int) -> Rect2:
+	if i < 0 or i >= _rects.size():
+		return Rect2()
+	var r: Rect2 = _rects[i]
+	return Rect2(get_global_transform() * r.position, r.size * get_global_transform().get_scale())
+
+
+func tile_size() -> Vector2:
+	return Vector2(_tile_w, _tile_w * 1.375)
+
+
+func _process(delta: float) -> void:
+	if highlight.is_empty():
+		return
+	_pulse += delta
 	queue_redraw()
 
 
@@ -101,7 +132,7 @@ func _rebuild() -> void:
 	if melds.is_empty() or size.x <= 0:
 		queue_redraw()
 		return
-	var tw := 34.0
+	var tw := MAX_TILE_W
 	var lay := _layout(tw)
 	while lay.height > size.y and tw > 14.0:
 		tw -= 1.0
@@ -150,11 +181,23 @@ func _draw() -> void:
 		var r2: Rect2 = _rects[i]
 		var sb := StyleBoxFlat.new()
 		var lit := highlight.has(i)
-		sb.bg_color = Color(1, 0.85, 0.3, 0.28) if lit else Color(0, 0, 0, 0.22)
-		sb.border_color = UIKit.GOLD if lit else Color(1, 1, 1, 0.12)
-		sb.set_border_width_all(3 if lit else 1)
+		var hov := lit and i == hover
+		var pulse := 0.5 + 0.5 * sin(_pulse * 6.0)
+		if hov:
+			sb.bg_color = Color(0.4, 1.0, 0.45, 0.42)
+			sb.border_color = Color("7dff8a")
+			sb.set_border_width_all(4)
+		elif lit:
+			sb.bg_color = Color(1, 0.85, 0.3, 0.18 + 0.18 * pulse)
+			sb.border_color = UIKit.GOLD.lerp(Color.WHITE, pulse * 0.5)
+			sb.set_border_width_all(3)
+		else:
+			sb.bg_color = Color(0, 0, 0, 0.22)
+			sb.border_color = Color(1, 1, 1, 0.12)
+			sb.set_border_width_all(1)
 		sb.set_corner_radius_all(6)
-		draw_style_box(sb, r2)
+		var rr := r2.grow(3) if hov else r2
+		draw_style_box(sb, rr)
 
 
 func _gui_input(event: InputEvent) -> void:
