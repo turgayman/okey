@@ -22,6 +22,10 @@ func _ready() -> void:
 			wait = float(a.get_slice("=", 1))
 	match shot:
 		"menu":
+			OS.set_environment("OKEY_NO_POPUPS", "1")
+			get_tree().change_scene_to_file.call_deferred("res://scenes/main_menu.tscn")
+		"wheel":
+			Profile.last_wheel_day = -1
 			get_tree().change_scene_to_file.call_deferred("res://scenes/main_menu.tscn")
 		"lobby":
 			OnlineLobbyArgs.mode = "lan"

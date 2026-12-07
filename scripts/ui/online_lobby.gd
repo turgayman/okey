@@ -27,10 +27,10 @@ func _ready() -> void:
 	var top := HBoxContainer.new()
 	top.add_theme_constant_override("separation", 12)
 	root.add_child(top)
-	var back := UIKit.button("< Geri", Color("6b2f2f"), 20, Vector2(110, 50))
+	var back := UIKit.icon_button("back", "red", 58)
 	back.pressed.connect(_on_back)
 	top.add_child(back)
-	title_label = UIKit.shadowed(UIKit.label("", 32, UIKit.GOLD))
+	title_label = UIKit.title("", 34, UIKit.GOLD, HORIZONTAL_ALIGNMENT_LEFT)
 	title_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(title_label)
 	status_label = UIKit.label("", 19, Color(1, 1, 1, 0.75), HORIZONTAL_ALIGNMENT_RIGHT)
@@ -125,12 +125,12 @@ func _show_lan_connect() -> void:
 	var hv := VBoxContainer.new()
 	hv.add_theme_constant_override("separation", 14)
 	hp.add_child(hv)
-	hv.add_child(UIKit.label("Masa Kur", 28, UIKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER))
+	hv.add_child(UIKit.title("Masa Kur", 30))
 	var d := UIKit.label("Aynı Wi-Fi ağındaki arkadaşların masana katılabilir. Boş koltuklara bilgisayar oturur.",
 		19, Color(1, 1, 1, 0.8), HORIZONTAL_ALIGNMENT_CENTER)
 	d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hv.add_child(d)
-	var host_btn := UIKit.button("Masa Kur (Ev Sahibi)", Color("1f8a8a"), 24, Vector2(0, 64))
+	var host_btn := UIKit.button("Masa Kur (Ev Sahibi)", Color("1f8a8a"), 24, Vector2(0, 72))
 	host_btn.pressed.connect(_host_lan)
 	hv.add_child(host_btn)
 	# Katıl
@@ -140,7 +140,7 @@ func _show_lan_connect() -> void:
 	var jv := VBoxContainer.new()
 	jv.add_theme_constant_override("separation", 10)
 	jp.add_child(jv)
-	jv.add_child(UIKit.label("Masaya Katıl", 28, UIKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER))
+	jv.add_child(UIKit.title("Masaya Katıl", 30))
 	var list := VBoxContainer.new()
 	list.name = "LanList"
 	list.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -152,7 +152,7 @@ func _show_lan_connect() -> void:
 	ip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	ip.custom_minimum_size = Vector2(0, 52)
 	ip_row.add_child(ip)
-	var jb := UIKit.button("Bağlan", Color("2f6fd6"), 20, Vector2(120, 52))
+	var jb := UIKit.button("Bağlan", Color("2f6fd6"), 20, Vector2(130, 60))
 	jb.pressed.connect(func():
 		if ip.text.strip_edges() != "":
 			_connect(ip.text.strip_edges()))
@@ -266,6 +266,7 @@ func _fill_rooms() -> void:
 		return
 	for r in _rooms:
 		var row := PanelContainer.new()
+		row.add_theme_stylebox_override("panel", UIKit.panel_style(true))
 		var h := HBoxContainer.new()
 		h.add_theme_constant_override("separation", 16)
 		row.add_child(h)
@@ -277,7 +278,7 @@ func _fill_rooms() -> void:
 		h.add_child(UIKit.label("%d/4 oyuncu" % int(r.humans), 21, UIKit.GOLD))
 		h.add_child(UIKit.label("Oynanıyor" if r.started else "Bekliyor", 19,
 			Color("ffb36b") if r.started else Color("8cf0a8")))
-		var jb := UIKit.button("Katıl", Color("2f8f57"), 20, Vector2(110, 48))
+		var jb := UIKit.button("Katıl", Color("2f8f57"), 20, Vector2(120, 56))
 		jb.disabled = int(r.humans) >= 4
 		var rid := int(r.id)
 		var priv := bool(r.private)
@@ -361,6 +362,7 @@ func _show_room() -> void:
 	for i in seats.size():
 		var s: Dictionary = seats[i]
 		var p := PanelContainer.new()
+		p.add_theme_stylebox_override("panel", UIKit.panel_style(true))
 		var ph := HBoxContainer.new()
 		ph.add_theme_constant_override("separation", 14)
 		p.add_child(ph)
@@ -415,7 +417,7 @@ func _show_room() -> void:
 	le.max_length = 120
 	le.placeholder_text = "Mesaj..."
 	ch.add_child(le)
-	var send := UIKit.button("Gönder", Color("2f6fd6"), 18, Vector2(100, 46))
+	var send := UIKit.button("Gönder", Color("2f6fd6"), 18, Vector2(110, 54))
 	var do_send := func():
 		if le.text.strip_edges() != "":
 			Session.send({"t": "chat", "text": le.text})

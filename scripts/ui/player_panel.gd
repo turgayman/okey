@@ -1,35 +1,40 @@
-## Masadaki oyuncu kartı: avatar, isim, puan, taş sayısı, sohbet balonu.
+## Masadaki oyuncu kartı: büyük avatar, altında isim plakası (isim + puan/taş), sohbet balonu.
 class_name PlayerPanel
-extends PanelContainer
+extends VBoxContainer
 
 var avatar_view: AvatarView
 var name_label: Label
 var info_label: Label
+var plate: PanelContainer
 var _bubble: PanelContainer = null
+var _avatar_d := 72.0
 
 
-func _init(vertical: bool = false) -> void:
-	add_theme_stylebox_override("panel", UIKit.box(Color(0, 0, 0, 0.45), 16, Color(1, 1, 1, 0.12), 2))
+func _init(is_me: bool = false) -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var h: BoxContainer = VBoxContainer.new() if vertical else HBoxContainer.new()
-	h.add_theme_constant_override("separation", 4 if vertical else 10)
-	add_child(h)
+	add_theme_constant_override("separation", -10)
+	_avatar_d = 78.0 if is_me else 72.0
 	avatar_view = AvatarView.new()
-	avatar_view.custom_minimum_size = Vector2(52, 52)
+	avatar_view.custom_minimum_size = Vector2(_avatar_d, _avatar_d)
 	avatar_view.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	h.add_child(avatar_view)
+	avatar_view.z_index = 1
+	add_child(avatar_view)
+	plate = PanelContainer.new()
+	plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	plate.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	add_child(plate)
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 0)
-	h.add_child(v)
-	var align := HORIZONTAL_ALIGNMENT_CENTER if vertical else HORIZONTAL_ALIGNMENT_LEFT
-	name_label = UIKit.label("", 19 if vertical else 20, Color.WHITE, align)
-	name_label.custom_minimum_size = Vector2(110, 0)
+	v.add_theme_constant_override("separation", -2)
+	plate.add_child(v)
+	name_label = UIKit.label("", 18, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
+	name_label.add_theme_font_override("font", UIKit.font_bold)
+	name_label.custom_minimum_size = Vector2(124, 0)
 	name_label.clip_text = true
 	name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	v.add_child(name_label)
-	info_label = UIKit.label("", 16 if vertical else 17, Color(1, 1, 1, 0.75), align)
-	info_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if vertical else TextServer.AUTOWRAP_OFF
+	info_label = UIKit.label("", 15, Color(1, 0.9, 0.6), HORIZONTAL_ALIGNMENT_CENTER)
 	v.add_child(info_label)
+	set_active(false)
 
 
 func set_player(player_name: String, avatar_index: int, is_bot: bool) -> void:
@@ -41,19 +46,26 @@ func set_player(player_name: String, avatar_index: int, is_bot: bool) -> void:
 
 
 func set_info(score: int, tiles: int, is_dealer: bool) -> void:
-	var t := "Puan: %d" % score
+	var t := "%d puan" % score
 	if tiles >= 0:
-		t += "  •  %d taş" % tiles
+		t += " • %d taş" % tiles
 	if is_dealer:
-		t += "  •  D"
+		t += " • D"
 	info_label.text = t
 
 
 func set_active(active: bool) -> void:
 	avatar_view.set_active(active)
-	var sb := UIKit.box(Color(0, 0, 0, 0.45) if not active else Color(0.35, 0.28, 0.02, 0.7), 16,
-		UIKit.GOLD if active else Color(1, 1, 1, 0.12), 3 if active else 2)
-	add_theme_stylebox_override("panel", sb)
+	var sb := UIKit.box(Color(0.32, 0.2, 0.0, 0.92) if active else Color(0.03, 0.08, 0.05, 0.78), 14,
+		UIKit.GOLD if active else Color(1, 0.85, 0.45, 0.35), 3 if active else 2)
+	sb.content_margin_left = 12
+	sb.content_margin_right = 12
+	sb.content_margin_top = 12
+	sb.content_margin_bottom = 5
+	sb.shadow_color = Color(0, 0, 0, 0.35)
+	sb.shadow_size = 4
+	sb.shadow_offset = Vector2(0, 2)
+	plate.add_theme_stylebox_override("panel", sb)
 	if not active:
 		avatar_view.set_ring(-1.0)
 
@@ -62,10 +74,16 @@ func show_bubble(text: String) -> void:
 	if _bubble and is_instance_valid(_bubble):
 		_bubble.queue_free()
 	_bubble = PanelContainer.new()
-	_bubble.add_theme_stylebox_override("panel", UIKit.box(Color.WHITE, 14, Color(0, 0, 0, 0.2), 2))
+	var bs := UIKit.box(Color.WHITE, 16, Color(0, 0, 0, 0.25), 2)
+	bs.content_margin_left = 12
+	bs.content_margin_right = 12
+	bs.content_margin_top = 6
+	bs.content_margin_bottom = 6
+	_bubble.add_theme_stylebox_override("panel", bs)
 	var l := UIKit.label(text, 19, Color("1b1b1b"))
-	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	l.custom_minimum_size = Vector2(0, 0)
+	if text.length() > 24:
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.custom_minimum_size = Vector2(230, 0)
 	_bubble.add_child(l)
 	_bubble.top_level = true
 	_bubble.z_index = 50

@@ -3,6 +3,7 @@ extends Node
 
 signal coins_changed(coins: int)
 signal changed
+signal level_up(level: int)
 
 const SAVE_PATH := "user://profile.cfg"
 const START_COINS := 5000
@@ -19,7 +20,10 @@ var auto_finish_hint := true
 var server_url := "ws://127.0.0.1:9080"
 var bot_level := 1
 var bot_speed := 1.0
+var game_points := 20
 var last_daily_day := -1
+var last_wheel_day := -1
+var xp := 0
 var stats := {
 	"games": 0, "games_won": 0, "rounds": 0, "rounds_won": 0,
 	"okey_finishes": 0, "pairs_finishes": 0, "online_games": 0, "coins_won": 0,
@@ -46,7 +50,10 @@ func load_profile() -> void:
 	server_url = cfg.get_value("s", "server_url", server_url)
 	bot_level = cfg.get_value("s", "bot_level", 1)
 	bot_speed = cfg.get_value("s", "bot_speed", 1.0)
+	game_points = cfg.get_value("s", "game_points", 20)
 	last_daily_day = cfg.get_value("p", "last_daily_day", -1)
+	last_wheel_day = cfg.get_value("p", "last_wheel_day", -1)
+	xp = cfg.get_value("p", "xp", 0)
 	var st: Dictionary = cfg.get_value("p", "stats", {})
 	for k in st:
 		stats[k] = st[k]
@@ -58,6 +65,8 @@ func save_profile() -> void:
 	cfg.set_value("p", "avatar", avatar)
 	cfg.set_value("p", "coins", coins)
 	cfg.set_value("p", "last_daily_day", last_daily_day)
+	cfg.set_value("p", "last_wheel_day", last_wheel_day)
+	cfg.set_value("p", "xp", xp)
 	cfg.set_value("p", "stats", stats)
 	cfg.set_value("s", "sound", sound)
 	cfg.set_value("s", "vibration", vibration)
@@ -66,6 +75,7 @@ func save_profile() -> void:
 	cfg.set_value("s", "server_url", server_url)
 	cfg.set_value("s", "bot_level", bot_level)
 	cfg.set_value("s", "bot_speed", bot_speed)
+	cfg.set_value("s", "game_points", game_points)
 	cfg.save(SAVE_PATH)
 	changed.emit()
 
@@ -101,3 +111,43 @@ func claim_daily() -> int:
 
 func add_stat(key: String, amount: int = 1) -> void:
 	stats[key] = int(stats.get(key, 0)) + amount
+
+
+# ------------------------------------------------------------------ Seviye / XP
+## Seviye = floor(sqrt(xp / 100)) + 1  ->  2. seviye 100 XP, 3. seviye 400 XP, 4. seviye 900 XP...
+static func level_for(p_xp: int) -> int:
+	return int(floor(sqrt(p_xp / 100.0))) + 1
+
+
+static func xp_for_level(lv: int) -> int:
+	return (lv - 1) * (lv - 1) * 100
+
+
+func level() -> int:
+	return level_for(xp)
+
+
+## Mevcut seviyedeki ilerleme (0..1)
+func level_progress() -> float:
+	var lv := level()
+	var a := xp_for_level(lv)
+	var b := xp_for_level(lv + 1)
+	return clampf(float(xp - a) / float(b - a), 0.0, 1.0)
+
+
+func add_xp(amount: int) -> void:
+	var before := level()
+	xp += amount
+	save_profile()
+	if level() > before:
+		level_up.emit(level())
+
+
+# ------------------------------------------------------------------ Günlük çark
+func can_spin_wheel() -> bool:
+	return last_wheel_day != _today()
+
+
+func mark_wheel_spun() -> void:
+	last_wheel_day = _today()
+	save_profile()

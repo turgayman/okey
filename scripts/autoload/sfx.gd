@@ -24,6 +24,7 @@ func _ready() -> void:
 	_streams["lose"] = _make_tone([392.0, 330.0, 262.0], 0.18, 0.3)
 	_streams["coin"] = _make_tone([1318.5, 1760.0], 0.07, 0.25)
 	_streams["chat"] = _make_tone([1046.5], 0.06, 0.15)
+	_streams["tick"] = _make_click(0.025, 2600.0, 0.3)
 
 
 func play(sound_name: String) -> void:

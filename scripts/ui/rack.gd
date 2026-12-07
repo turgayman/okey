@@ -39,64 +39,46 @@ func _ready() -> void:
 
 
 # ------------------------------------------------------------------ Geometri
-func tile_size() -> Vector2:
-	var pad := size.x * 0.02
+func _geom() -> Dictionary:
+	# Istaka dokusu: iki raf; raf çizgileri yüksekliğin %47 ve %93'ünde
+	var pad := size.x * 0.03
 	var cw := (size.x - pad * 2.0) / COLS
-	var row_h := (size.y - 16.0) / ROWS
-	var tw := minf(cw - 4.0, (row_h - 10.0) / 1.4)
-	return Vector2(tw, tw * 1.4)
+	var shelf := [size.y * 0.47, size.y * 0.93]
+	var row_h := size.y * 0.42
+	var tw := minf(cw - 3.0, row_h / 1.375)
+	return {"pad": pad, "cw": cw, "shelf": shelf, "ts": Vector2(tw, tw * 1.375)}
+
+
+func tile_size() -> Vector2:
+	return _geom().ts
 
 
 func slot_rect(i: int) -> Rect2:
-	var pad := size.x * 0.02
-	var cw := (size.x - pad * 2.0) / COLS
-	var row_h := (size.y - 16.0) / ROWS
-	var ts := tile_size()
+	var g := _geom()
+	var ts: Vector2 = g.ts
 	var col := i % COLS
 	var row := i / COLS
-	var x := pad + col * cw + (cw - ts.x) / 2.0
-	var y := 6.0 + row * row_h + (row_h - ts.y) - 6.0
+	var x: float = g.pad + col * g.cw + (g.cw - ts.x) / 2.0
+	var y: float = g.shelf[row] - ts.y - 2.0
 	return Rect2(Vector2(x, y), ts)
 
 
 func slot_at(local: Vector2) -> int:
-	var pad := size.x * 0.02
-	var cw := (size.x - pad * 2.0) / COLS
-	var row_h := (size.y - 16.0) / ROWS
-	var col := clampi(int((local.x - pad) / cw), 0, COLS - 1)
-	var row := clampi(int((local.y - 6.0) / row_h), 0, ROWS - 1)
+	var g := _geom()
+	var col := clampi(int((local.x - g.pad) / g.cw), 0, COLS - 1)
+	var row := 0 if local.y < g.shelf[0] + 4.0 else 1
 	return row * COLS + col
 
 
 func _draw() -> void:
-	var body := StyleBoxFlat.new()
-	body.bg_color = Color("9a6232")
-	body.border_color = Color("5e3a1a")
-	body.set_border_width_all(3)
-	body.set_corner_radius_all(14)
-	body.shadow_color = Color(0, 0, 0, 0.4)
-	body.shadow_size = 10
-	body.shadow_offset = Vector2(0, 4)
-	draw_style_box(body, Rect2(Vector2.ZERO, size))
-	# ahşap damarları
-	for i in 7:
-		var y := size.y * (0.1 + i * 0.13)
-		draw_line(Vector2(12, y), Vector2(size.x - 12, y + 3), Color(0, 0, 0, 0.05), 2.0)
-	var row_h := (size.y - 16.0) / ROWS
-	for r in ROWS:
-		var y2 := 6.0 + (r + 1) * row_h - 6.0
-		var shelf := StyleBoxFlat.new()
-		shelf.bg_color = Color("6e4220")
-		shelf.set_corner_radius_all(4)
-		draw_style_box(shelf, Rect2(8, y2, size.x - 16, 9))
-		draw_line(Vector2(10, y2), Vector2(size.x - 10, y2), Color(1, 1, 1, 0.15), 1.0)
+	draw_texture_rect(UIKit.tex("rack.png"), Rect2(Vector2.ZERO, size), false)
 	if _dragging and _hover_slot >= 0:
 		var hr := slot_rect(_hover_slot)
 		var hs := StyleBoxFlat.new()
-		hs.bg_color = Color(1, 1, 1, 0.12)
-		hs.border_color = Color(UIKit.GOLD, 0.8)
-		hs.set_border_width_all(2)
-		hs.set_corner_radius_all(6)
+		hs.bg_color = Color(1, 1, 1, 0.15)
+		hs.border_color = Color(UIKit.GOLD, 0.9)
+		hs.set_border_width_all(3)
+		hs.set_corner_radius_all(8)
 		draw_style_box(hs, hr.grow(2))
 
 

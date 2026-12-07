@@ -34,12 +34,13 @@ var _round_countdown := -1.0
 var _round_countdown_label: Label = null
 var _game_over := false
 var _rounds_played := 0
+var _status_y := 400.0
 
 
 func _ready() -> void:
 	theme = UIKit.theme()
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	UIKit.background(self)
+	UIKit.background(self, "table")
 	_build()
 	resized.connect(_layout)
 	Session.message.connect(_on_message)
@@ -56,25 +57,24 @@ func _exit_tree() -> void:
 
 # ------------------------------------------------------------------ Kurulum
 func _build() -> void:
-	# Üst çubuk
-	var top := HBoxContainer.new()
-	top.name = "TopBar"
-	top.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
-	top.offset_left = 12
-	top.offset_right = -12
-	top.offset_top = 8
-	top.offset_bottom = 58
-	top.add_theme_constant_override("separation", 10)
-	add_child(top)
-	var menu_btn := UIKit.button("Menü", Color("6b2f2f"), 20, Vector2(96, 46))
+	# Üst çubuk: menü (sol), el/okey bilgisi, sohbet (sağ)
+	var menu_btn := UIKit.icon_button("menu", "wood", 58)
+	menu_btn.name = "MenuBtn"
 	menu_btn.pressed.connect(_on_menu)
-	top.add_child(menu_btn)
-	info_label = UIKit.shadowed(UIKit.label("", 21, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER), 4)
-	info_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	top.add_child(info_label)
-	var chat_btn := UIKit.button("Sohbet", Color("2f5e8f"), 20, Vector2(110, 46))
+	add_child(menu_btn)
+	var chat_btn := UIKit.icon_button("chat", "blue", 58)
+	chat_btn.name = "ChatBtn"
 	chat_btn.pressed.connect(_on_chat)
-	top.add_child(chat_btn)
+	add_child(chat_btn)
+	info_label = UIKit.label("", 18, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
+	info_label.add_theme_font_override("font", UIKit.font_bold)
+	var ib := UIKit.box(Color(0, 0, 0, 0.45), 18, Color(1, 0.85, 0.45, 0.35), 2)
+	ib.content_margin_left = 16
+	ib.content_margin_right = 16
+	ib.content_margin_top = 4
+	ib.content_margin_bottom = 4
+	info_label.add_theme_stylebox_override("normal", ib)
+	add_child(info_label)
 
 	# Oyuncu panelleri
 	for rel in 4:
@@ -85,7 +85,7 @@ func _build() -> void:
 	# Atılan taş yerleri
 	for rel in 4:
 		var s := Panel.new()
-		s.add_theme_stylebox_override("panel", UIKit.box(Color(0, 0, 0, 0.18), 10, Color(1, 1, 1, 0.25), 2))
+		s.add_theme_stylebox_override("panel", _spot_style(false))
 		s.mouse_filter = Control.MOUSE_FILTER_STOP
 		add_child(s)
 		spots.append(s)
@@ -115,7 +115,14 @@ func _build() -> void:
 	ind_label.name = "IndLabel"
 	add_child(ind_label)
 
-	status_label = UIKit.shadowed(UIKit.label("", 26, UIKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER), 6)
+	status_label = UIKit.shadowed(UIKit.label("", 22, UIKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER), 5)
+	status_label.add_theme_font_override("font", UIKit.font_bold)
+	var sbx := UIKit.box(Color(0, 0, 0, 0.42), 22)
+	sbx.content_margin_left = 22
+	sbx.content_margin_right = 22
+	sbx.content_margin_top = 4
+	sbx.content_margin_bottom = 6
+	status_label.add_theme_stylebox_override("normal", sbx)
 	status_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(status_label)
 
@@ -127,17 +134,17 @@ func _build() -> void:
 	rack.layout_changed.connect(_update_finish_hint)
 	add_child(rack)
 
-	btn_sort = UIKit.button("Seri Diz", Color("8a5a2b"), 20, Vector2(128, 50))
+	btn_sort = UIKit.button("Seri Diz", "wood", 19, Vector2(128, 54))
 	btn_sort.pressed.connect(_auto_sort)
 	add_child(btn_sort)
-	btn_pairs = UIKit.button("Çift Diz", Color("8a5a2b"), 20, Vector2(128, 50))
+	btn_pairs = UIKit.button("Çift Diz", "wood", 19, Vector2(128, 54))
 	btn_pairs.pressed.connect(_auto_pairs)
 	add_child(btn_pairs)
-	btn_indicator = UIKit.button("Gösterge\nGöster", Color("b8860b"), 18, Vector2(128, 62))
+	btn_indicator = UIKit.button("Gösterge\nGöster", "gold", 17, Vector2(128, 66))
 	btn_indicator.pressed.connect(func(): Session.send({"t": "indicator"}))
 	btn_indicator.visible = false
 	add_child(btn_indicator)
-	btn_finish = UIKit.button("BİTİR!", Color("c0392b"), 24, Vector2(128, 62))
+	btn_finish = UIKit.button("BİTİR!", "orange", 26, Vector2(128, 66))
 	btn_finish.pressed.connect(_on_finish_pressed)
 	btn_finish.visible = false
 	add_child(btn_finish)
@@ -158,47 +165,55 @@ func _layout() -> void:
 	var side := clampf(W * 0.12, 120.0, 170.0)
 	var rack_w := minf(W - side * 2.0 - 20.0, 1100.0)
 	var rack_h := clampf(H * 0.25, 150.0, 200.0)
-	rack.position = Vector2((W - rack_w) / 2.0, H - rack_h - 8.0)
+	rack.position = Vector2((W - rack_w) / 2.0, H - rack_h - 6.0)
 	rack.size = Vector2(rack_w, rack_h)
 	var ts := _tile_size()
 	var bx := rack.position.x + rack_w + 10.0
 	var bw := W - bx - 10.0
-	btn_sort.position = Vector2(bx, rack.position.y)
-	btn_sort.size = Vector2(bw, 50)
-	btn_pairs.position = Vector2(bx, rack.position.y + 58)
-	btn_pairs.size = Vector2(bw, 50)
-	btn_indicator.position = Vector2(bx, rack.position.y + 116)
-	btn_indicator.size = Vector2(bw, 62)
-	btn_finish.position = Vector2(10, rack.position.y - 72)
-	btn_finish.size = Vector2(side - 10, 62)
+	btn_sort.position = Vector2(bx, rack.position.y + 4)
+	btn_sort.size = Vector2(bw, 54)
+	btn_pairs.position = Vector2(bx, rack.position.y + 62)
+	btn_pairs.size = Vector2(bw, 54)
+	btn_indicator.position = Vector2(bx, rack.position.y + 120)
+	btn_indicator.size = Vector2(bw, 66)
+	btn_finish.position = Vector2(10, rack.position.y - 76)
+	btn_finish.size = Vector2(side - 10, 66)
 
-	var play_top := 66.0
+	var menu_btn: Control = get_node("MenuBtn")
+	var chat_btn: Control = get_node("ChatBtn")
+	menu_btn.position = Vector2(12, 10)
+	menu_btn.size = Vector2(58, 58)
+	chat_btn.position = Vector2(W - 70, 10)
+	chat_btn.size = Vector2(58, 58)
+	info_label.reset_size()
+	info_label.position = Vector2(82, 22)
+
+	var play_top := 8.0
 	var play_bottom := rack.position.y - 8.0
-	var mid_y := (play_top + play_bottom) / 2.0
-	# paneller: 0 ben (sol alt), 1 sağ, 2 üst, 3 sol
-	panels[0].position = Vector2(8, rack.position.y)
-	panels[0].custom_minimum_size = Vector2(rack.position.x - 16, rack_h)
-	panels[1].position = Vector2(W - 250, mid_y - 40)
-	panels[2].position = Vector2(W / 2.0 - 120, play_top)
-	panels[3].position = Vector2(12, mid_y - 40)
+	var mid_y := (play_top + play_bottom) / 2.0 + 10.0
 	for p in panels:
 		p.reset_size()
-	panels[1].position.x = W - panels[1].size.x - 12
-	panels[2].position.x = (W - panels[2].size.x) / 2.0
-	# Taş yerleri
-	var spot_size := ts + Vector2(14, 14)
-	var lx := W * 0.24 - spot_size.x / 2.0
-	var rx := W * 0.76 - spot_size.x / 2.0
-	var ty := play_top + (play_bottom - play_top) * 0.18
-	var by := play_bottom - spot_size.y - 8.0
+	# paneller: 0 ben (ıstakanın solu), 1 sağ, 2 üst, 3 sol
+	var p0: Control = panels[0]
+	p0.position = Vector2((rack.position.x - p0.size.x) / 2.0, rack.position.y + (rack_h - p0.size.y) / 2.0)
+	panels[1].position = Vector2(W - panels[1].size.x - 18, mid_y - panels[1].size.y / 2.0)
+	panels[2].position = Vector2((W - panels[2].size.x) / 2.0, play_top)
+	panels[3].position = Vector2(18, mid_y - panels[3].size.y / 2.0)
+	# Taş yerleri: her oyuncunun attığı taş, sağındaki oyuncunun önüne düşer
+	var spot_size := ts + Vector2(16, 16)
+	var lx := W * 0.25 - spot_size.x / 2.0
+	var rx := W * 0.75 - spot_size.x / 2.0
+	var ty := play_top + 40.0
+	var by := play_bottom - spot_size.y - 6.0
 	var spot_pos := [Vector2(rx, by), Vector2(rx, ty), Vector2(lx, ty), Vector2(lx, by)]
 	for rel in 4:
 		spots[rel].position = spot_pos[rel]
 		spots[rel].size = spot_size
 		spot_tiles[rel].size = ts
-		spot_tiles[rel].position = Vector2(7, 7)
+		spot_tiles[rel].position = Vector2(8, 8)
 	# Deste + gösterge
-	pile_view.position = Vector2(W / 2.0 - ts.x - 18.0, mid_y - ts.y / 2.0 - 10.0)
+	var cy := mid_y - ts.y / 2.0 - 16.0
+	pile_view.position = Vector2(W / 2.0 - ts.x - 22.0, cy)
 	pile_view.size = ts
 	for c in pile_view.get_children():
 		if c is TileView:
@@ -206,12 +221,30 @@ func _layout() -> void:
 	pile_label.position = Vector2(-10, ts.y + 4)
 	pile_label.size = Vector2(ts.x + 20, 24)
 	indicator_view.size = ts
-	indicator_view.position = Vector2(W / 2.0 + 18.0, mid_y - ts.y / 2.0 - 10.0)
+	indicator_view.position = Vector2(W / 2.0 + 22.0, cy)
 	var il: Label = get_node("IndLabel")
 	il.position = indicator_view.position + Vector2(-20, ts.y + 4)
 	il.size = Vector2(ts.x + 40, 24)
-	status_label.position = Vector2(W * 0.3, mid_y + ts.y / 2.0 + 30.0)
-	status_label.size = Vector2(W * 0.4, 36)
+	_status_y = cy + ts.y + 40.0
+	_place_labels()
+
+
+func _place_labels() -> void:
+	info_label.reset_size()
+	status_label.reset_size()
+	status_label.position = Vector2((size.x - status_label.size.x) / 2.0, _status_y)
+	status_label.visible = status_label.text != ""
+
+
+func _spot_style(highlight: bool) -> StyleBoxTexture:
+	var sb := StyleBoxTexture.new()
+	sb.texture = UIKit.tex("slot.png")
+	sb.texture_margin_left = 24
+	sb.texture_margin_right = 24
+	sb.texture_margin_top = 24
+	sb.texture_margin_bottom = 24
+	sb.modulate_color = Color(1.6, 1.35, 0.5) if highlight else Color.WHITE
+	return sb
 
 
 func _panel_center(rel: int) -> Vector2:
@@ -341,14 +374,12 @@ func _refresh(defer_spot: int = -1) -> void:
 		status_label.text = "%s oynuyor..." % names[cur]
 	else:
 		status_label.text = ""
+	_place_labels()
 	btn_indicator.visible = bool(state.get("can_show_indicator", false))
 	var take_ok := my_turn and phase == OkeyGame.Phase.DRAW
-	spots[3].add_theme_stylebox_override("panel", UIKit.box(Color(1, 0.85, 0.3, 0.25) if take_ok and \
-		int(state.tops[_seat(3)]) >= 0 else Color(0, 0, 0, 0.18), 10,
-		UIKit.GOLD if take_ok else Color(1, 1, 1, 0.25), 3 if take_ok else 2))
+	spots[3].add_theme_stylebox_override("panel", _spot_style(take_ok and int(state.tops[_seat(3)]) >= 0))
 	var disc_ok := my_turn and phase == OkeyGame.Phase.DISCARD
-	spots[0].add_theme_stylebox_override("panel", UIKit.box(Color(1, 0.85, 0.3, 0.25) if disc_ok else \
-		Color(0, 0, 0, 0.18), 10, UIKit.GOLD if disc_ok else Color(1, 1, 1, 0.25), 3 if disc_ok else 2))
+	spots[0].add_theme_stylebox_override("panel", _spot_style(disc_ok))
 	pile_view.modulate = Color(1.15, 1.15, 0.9) if take_ok else Color.WHITE
 	_update_finish_hint()
 
@@ -574,6 +605,7 @@ func _on_round_end(msg: Dictionary) -> void:
 	var winner := int(res.get("winner", -1))
 	_rounds_played += 1
 	Profile.add_stat("rounds")
+	Profile.add_xp(40 if winner == me else 10)
 	if winner == me:
 		Profile.add_stat("rounds_won")
 		if res.get("okey_finish", false):
@@ -607,6 +639,7 @@ func _on_game_over(msg: Dictionary) -> void:
 			reward = bet
 	else:
 		reward = [400, 150, 50, 0][rank]
+	Profile.add_xp([100, 40, 20, 10][clampi(rank, 0, 3)])
 	if rank == 0:
 		Profile.add_stat("games_won")
 	if reward > 0:

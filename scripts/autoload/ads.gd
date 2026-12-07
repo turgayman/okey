@@ -52,6 +52,7 @@ var _interstitial: InterstitialAd = null
 var _rewarded: RewardedAd = null
 var _last_interstitial_time := -INTERSTITIAL_MIN_INTERVAL
 var _pending_reward := 0
+var _pending_cb := Callable()
 var _retry_interstitial := 0.0
 var _retry_rewarded := 0.0
 
@@ -228,17 +229,23 @@ func is_rewarded_ready() -> bool:
 	return enabled and _rewarded != null
 
 
-func show_rewarded(amount: int = Profile.REWARDED_BONUS) -> bool:
+## amount > 0 ise ödül çip olarak verilir; on_reward verilirse reklam kapanınca çağrılır.
+func show_rewarded(amount: int = Profile.REWARDED_BONUS, on_reward: Callable = Callable()) -> bool:
 	if not is_rewarded_ready():
 		return false
 	var listener := OnUserEarnedRewardListener.new()
 	listener.on_user_earned_reward = func(_item: RewardedItem):
 		_pending_reward = amount
+		_pending_cb = on_reward
 	_rewarded.show(listener)
 	return true
 
 
 func _deliver_reward() -> void:
+	if _pending_cb.is_valid():
+		var cb := _pending_cb
+		_pending_cb = Callable()
+		cb.call()
 	if _pending_reward > 0:
 		var amount := _pending_reward
 		_pending_reward = 0
