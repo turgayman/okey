@@ -415,8 +415,6 @@ func _apply_state(view: Dictionary, event: Dictionary) -> void:
 	elif eseat == my_seat and etype == "meld":
 		Sfx.play("tile")
 		rack.select(-1)
-	if is101 and eseat == my_seat and etype == "take":
-		UIKit.toast(self, "Aldığın taşı bu el kullanmalısın (aç ya da işle)!", UIKit.GOLD)
 	_refresh(defer_spot)
 	if int(view.current) == my_seat and int(view.phase) == OkeyGame.Phase.DRAW and etype != "sync" \
 			and etype != "deal" and eseat != my_seat:
@@ -459,10 +457,7 @@ func _refresh(defer_spot: int = -1) -> void:
 			_melds_sig = sig
 			meld_area.set_data(state.melds, names, my_seat, okey)
 	if is101 and phase == OkeyGame.Phase.DISCARD and my_turn:
-		var tk := int(state.get("taken", -1))
-		if tk >= 0 and (state.hand as Array).has(tk):
-			status_label.text = "Soldan aldığın taşı kullan: aç ya da işle!"
-		elif not bool(state.opened[my_seat]):
+		if not bool(state.opened[my_seat]):
 			status_label.text = "Elini aç (101 puan / 5 çift) ya da taş at"
 		else:
 			status_label.text = "Per indir, taş işle ya da taş at"
@@ -617,13 +612,7 @@ func _on_tile_double_tapped(tile_id: int) -> void:
 		_discard(tile_id)
 
 
-func _discard(tile_id: int, confirmed: bool = false) -> void:
-	if is101 and not confirmed:
-		var warn := _discard_warning(tile_id)
-		if warn != "":
-			rack._relayout(true)
-			_confirm(warn, "Yine de At", func(): _discard(tile_id, true))
-			return
+func _discard(tile_id: int) -> void:
 	if rack.views.has(tile_id):
 		var v: TileView = rack.views[tile_id]
 		var tw := v.create_tween()
@@ -819,37 +808,6 @@ func _try_add(tile: int, mi: int) -> bool:
 		return false
 	Session.send({"t": "add", "tile": tile, "meld": mi})
 	return true
-
-
-func _discard_warning(tile_id: int) -> String:
-	var hand := rack.hand_ids()
-	var tk := int(state.get("taken", -1))
-	if tk >= 0 and hand.has(tk):
-		return "Soldan aldığın taşı kullanmadın.\nŞimdi taş atarsan 101 ceza yazılır."
-	if hand.size() > 1:
-		for m in state.get("melds", []):
-			if not Rules101.can_add(m, tile_id, okey).is_empty():
-				return "Bu taş masadaki bir pere işlenebilir (işlek taş).\nAtarsan 101 ceza yazılır."
-	return ""
-
-
-func _confirm(text: String, ok_text: String, on_ok: Callable) -> void:
-	var v := UIKit.modal(self, "Dikkat!", 560)
-	var l := UIKit.label(text, 21, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
-	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	v.add_child(l)
-	var h := HBoxContainer.new()
-	h.alignment = BoxContainer.ALIGNMENT_CENTER
-	h.add_theme_constant_override("separation", 16)
-	var no := UIKit.button("Vazgeç", Color("2f8f57"), 22, Vector2(180, 56))
-	no.pressed.connect(func(): UIKit.close_modal(v))
-	h.add_child(no)
-	var yes := UIKit.button(ok_text, Color("a33b3b"), 22, Vector2(180, 56))
-	yes.pressed.connect(func():
-		UIKit.close_modal(v)
-		on_ok.call())
-	h.add_child(yes)
-	v.add_child(h)
 
 
 # ------------------------------------------------------------------ El sonu

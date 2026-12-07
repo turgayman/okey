@@ -56,6 +56,7 @@ Herkese 21 taş, dağıtana 22 taş verilir. Gösterge ve okey normal okeydeki g
 [b]Cezalar (+101)[/b]
 • Soldan aldığın taşı aynı el kullanmazsan (açmaz ya da işlemezsen).
 • Masadaki bir pere işlenebilecek (işlek) taşı atarsan.
+Oyun seni uyarmaz; dikkat etmek sana kalmış!
 
 [b]El sonu puanları[/b]
 • Bitiren: -101 (okey atarak bitirirse -202; aynı el açıp bitirirse, yani elden bitirirse bir kat daha).
