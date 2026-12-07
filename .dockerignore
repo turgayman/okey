@@ -3,3 +3,6 @@
 build
 addons/admob/ios/bin
 addons/admob/downloads
+android
+tools
+docs

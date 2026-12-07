@@ -697,6 +697,72 @@ def slot():
     save(img.resize((W, H), Image.LANCZOS), "slot.png")
 
 
+# ----------------------------------------------------------------------------- uygulama ikonu
+def app_icon():
+    """assets/icon/: icon.png (512, tam), icon_fg.png ve icon_bg.png (432, Android uyarlanabilir)."""
+    d_out = os.path.join(ROOT, "assets", "icon")
+    os.makedirs(d_out, exist_ok=True)
+    S = 1024
+    ys, xs = np.mgrid[0:S, 0:S].astype(np.float32)
+    dd = np.sqrt((xs - S / 2) ** 2 + (ys - S * 0.42) ** 2) / S
+    bg = lerp_color(hexc("#2fbf6a"), hexc("#073d20"), np.clip(dd * 1.6, 0, 1))
+    ang = np.arctan2(ys - S * 0.42, xs - S / 2)
+    rays = (np.sin(ang * 12) * 0.5 + 0.5) ** 3 * np.clip(1 - dd * 1.4, 0, 1)
+    bg = bg + rays[..., None] * 22
+    bg_img = to_img(bg)
+    # ön plan: üç taş yelpaze + OKEY yazısı (uyarlanabilir ikon güvenli alanı: ortadaki %66)
+    fg = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    tf = Image.open(os.path.join(OUT, "tile_face.png")).resize((250, 344), Image.LANCZOS)
+    fnum = font(FONT_BLACK, 200)
+    cols = ["#d0202a", "#1b5fc9", "#e89400"]
+    nums = ["7", "7", "7"]
+    for i, rot in [(0, 18), (2, -18), (1, 0)]:
+        t = tf.copy()
+        td = ImageDraw.Draw(t)
+        tw = td.textlength(nums[i], font=fnum)
+        td.text(((t.width - tw) / 2, 20), nums[i], font=fnum, fill=hexc(cols[i]))
+        td.ellipse((t.width / 2 - 20, 262, t.width / 2 + 20, 302), fill=hexc(cols[i]))
+        t = t.rotate(rot, expand=True, resample=Image.BICUBIC)
+        x = int(S / 2 + (i - 1) * 150 - t.width / 2)
+        y = int(250 + abs(i - 1) * 30)
+        sh = Image.new("RGBA", t.size, (0, 0, 0, 0))
+        sh.putalpha(t.getchannel("A").point(lambda v: int(v * 0.5)))
+        fg.alpha_composite(sh.filter(ImageFilter.GaussianBlur(10)), (x + 10, y + 16))
+        fg.alpha_composite(t, (x, y))
+    f = font(FONT_BLACK, 190)
+    txt = "OKEY"
+    m = Image.new("L", (S, S), 0)
+    md = ImageDraw.Draw(m)
+    tw = md.textlength(txt, font=f)
+    tx, ty = (S - tw) / 2, 560
+    md.text((tx, ty), txt, font=f, fill=255)
+    st = Image.new("L", (S, S), 0)
+    ImageDraw.Draw(st).text((tx, ty), txt, font=f, fill=255, stroke_width=16, stroke_fill=255)
+    sh = Image.new("RGBA", (S, S), (0, 0, 0, 255))
+    sh.putalpha(st.filter(ImageFilter.GaussianBlur(10)).point(lambda v: int(v * 0.6)))
+    fg.alpha_composite(sh, (0, 10))
+    sti = Image.new("RGBA", (S, S), hexc("#4a2300"))
+    sti.putalpha(st)
+    fg.alpha_composite(sti)
+    g = to_img(vgrad(S, S, [(0, "#fff8c4"), (0.58, "#ffd84a"), (0.66, "#f2a900"), (0.72, "#ffcc33"), (1, "#b86e00")]))
+    g.putalpha(m)
+    fg.alpha_composite(g)
+    # Android uyarlanabilir: 432x432 (108dp), içerik ortadaki 72dp'de
+    def adaptive(img, scale):
+        canvas = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+        small = img.resize((int(S * scale), int(S * scale)), Image.LANCZOS)
+        canvas.alpha_composite(small, ((S - small.width) // 2, (S - small.height) // 2))
+        return canvas.resize((432, 432), Image.LANCZOS)
+    adaptive(fg, 0.88).save(os.path.join(d_out, "icon_fg.png"))
+    bg_img.convert("RGBA").resize((432, 432), Image.LANCZOS).save(os.path.join(d_out, "icon_bg.png"))
+    full = bg_img.convert("RGBA")
+    full.alpha_composite(fg)
+    mask = rounded_mask(S, S, 200, ss=1)
+    full.putalpha(mask)
+    full.resize((512, 512), Image.LANCZOS).save(os.path.join(d_out, "icon.png"))
+    full.resize((192, 192), Image.LANCZOS).save(os.path.join(d_out, "icon_192.png"))
+
+
 def main():
     table_bg()
     menu_bg()
@@ -725,6 +791,7 @@ def main():
     wheel()
     wheel_pointer()
     slot()
+    app_icon()
 
 
 if __name__ == "__main__":

@@ -3,6 +3,9 @@
 Godot Engine **4.7** ile yazılmış; **çevrimdışı (bilgisayara karşı)**, **online (sunucu üzerinden)** ve
 **yerel ağda (LAN)** oynanabilen, **AdMob reklamlı** tam teşekküllü bir Okey oyunu.
 
+> **Yayın rehberi:** APK kurulumu, online sunucu, AdMob ve Google Play adımları için
+> [docs/REHBER.md](docs/REHBER.md) dosyasına bakın.
+
 ## Özellikler
 
 - **Tam Okey kuralları:** 106 taş, gösterge/okey, sahte okey, per (grup), seri (12-13-1 dahil), çiftten bitirme,
@@ -18,7 +21,8 @@ Godot Engine **4.7** ile yazılmış; **çevrimdışı (bilgisayara karşı)**, 
   bitirme ipucu ("BİTİR!" düğmesi), çift dokunarak taş atma.
 - **AdMob:** Ana menüde banner, oyun sonunda geçiş (interstitial) reklamı (sıklık sınırlı),
   ödüllü reklamla çip kazanma, GDPR/UMP onay formu.
-- **Profil ve ekonomi:** İsim/avatar, çip, masa bahsi, günlük bonus, istatistikler.
+- **Lobi:** HEMEN OYNA, bahis seviyelerine göre 5 salon (Acemi → VIP), günlük şans çarkı, seviye/XP.
+- **Profil ve ekonomi:** İsim/avatar, çip, masa bahsi, istatistikler.
 - Prosedürel ses efektleri, titreşim, Android geri tuşu desteği, yatay ekran.
 
 ## Klasör yapısı
@@ -38,6 +42,9 @@ scripts/ui/              Arayüz: masa, ıstaka, taş çizimi, menüler
 addons/admob/            Poing Studios Godot AdMob eklentisi v5.1.0 (MIT) + Android ikilileri
 server/                  Dockerfile, systemd servisi, Caddy (wss) örneği, başlatma betiği
 tests/                   Kural testleri, bot simülasyonu, uçtan uca istemci testi
+assets/                  Yazı tipleri (Inter, OFL), arayüz görselleri, uygulama ikonu
+tools/generate_assets.py Arayüz görsellerini üreten betik (Python + Pillow + NumPy)
+docs/                    Yayın rehberi, gizlilik politikası, mağaza görselleri
 ```
 
 Çevrimdışı oyun da online oyunla **aynı `Room` sınıfını ve aynı mesaj protokolünü** kullanır; tek fark
@@ -52,6 +59,16 @@ mesajların ağ yerine doğrudan iletilmesidir. Bu sayede iki mod birbirinden ay
 ## Online sunucu
 
 Sunucu aynı proje ile çalışır, ayrı bir kod tabanı yoktur.
+
+En kolayı (Ubuntu VPS, Docker'ı da kendisi kurar):
+
+```bash
+git clone https://github.com/turgayman/okey.git /opt/okey && cd /opt/okey
+sudo bash server/install.sh                       # ws://SUNUCU_IP:9080
+sudo bash server/install.sh oyun.alanadiniz.com   # wss:// (otomatik SSL, Caddy)
+```
+
+Elle:
 
 ```bash
 # Doğrudan

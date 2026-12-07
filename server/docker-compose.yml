@@ -1,0 +1,32 @@
+# Okey Salonu sunucusu (Docker Compose)
+#
+# Alan adı OLMADAN (test için):   docker compose -f server/docker-compose.yml up -d --build
+#   -> oyunda sunucu adresi: ws://SUNUCU_IP:9080
+#
+# Alan adı İLE (mağaza için, şifreli wss):
+#   OKEY_DOMAIN=okey.alanadiniz.com docker compose -f server/docker-compose.yml --profile tls up -d --build
+#   -> oyunda sunucu adresi: wss://okey.alanadiniz.com
+#   (Alan adının A kaydı sunucunun IP adresini göstermeli; 80 ve 443 portları açık olmalı.)
+services:
+  okey:
+    build:
+      context: ..
+      dockerfile: server/Dockerfile
+    restart: always
+    ports:
+      - "9080:9080"
+
+  caddy:
+    image: caddy:2
+    profiles: ["tls"]
+    restart: always
+    depends_on: [okey]
+    ports:
+      - "80:80"
+      - "443:443"
+    command: caddy reverse-proxy --from ${OKEY_DOMAIN:-localhost} --to okey:9080
+    volumes:
+      - caddy_data:/data
+
+volumes:
+  caddy_data: {}
