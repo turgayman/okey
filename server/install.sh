@@ -4,14 +4,29 @@
 #   Alan adıyla:  sudo bash server/install.sh okey.alanadiniz.com
 # Güncellemek için aynı komutu tekrar çalıştırmak yeterli.
 #
-# Tek satırla kurulum (depoyu kendisi indirir):
-#   curl -fsSL https://raw.githubusercontent.com/turgayman/okey/ccr-bfe2673d-3m5omh/server/install.sh | sudo bash
-#   curl -fsSL .../server/install.sh | sudo bash -s -- okey.alanadiniz.com
+# Tek satırla kurulum (depoyu kendisi indirir). Depo gizli (private) olduğu için GitHub'da
+# yalnızca okuma izinli bir erişim anahtarı (token) gerekir; önce OKEY_TOKEN olarak verilir:
+#   read -s OKEY_TOKEN; export OKEY_TOKEN
+#   curl -fsSL -H "Authorization: token $OKEY_TOKEN" https://raw.githubusercontent.com/turgayman/okey/ccr-bfe2673d-3m5omh/server/install.sh | sudo -E bash
+#   ... | sudo -E bash -s -- okey.alanadiniz.com
+# Anahtar diske yazılmaz; yalnızca indirme sırasında kullanılır.
 set -euo pipefail
 DOMAIN="${1:-}"
 REPO_URL="${OKEY_REPO:-https://github.com/turgayman/okey.git}"
 BRANCH="${OKEY_BRANCH:-ccr-bfe2673d-3m5omh}"  # ana dala birleşince: main
 DIR="${OKEY_DIR:-/opt/okey}"
+TOKEN="${OKEY_TOKEN:-}"
+
+# Gizli depo için anahtar, git ayar dosyasına yazılmadan yalnızca bu komutlara verilir
+git_auth() {
+	if [ -n "$TOKEN" ]; then
+		local b64
+		b64="$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
+		git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $b64" "$@"
+	else
+		git "$@"
+	fi
+}
 
 # Betik depo dışından (curl | bash) çalıştırıldıysa depoyu indir/güncelle ve oradan devam et
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" 2>/dev/null && pwd || echo /)"
@@ -22,11 +37,14 @@ if [ ! -f "$SELF_DIR/docker-compose.yml" ]; then
 	fi
 	if [ -d "$DIR/.git" ]; then
 		echo ">> Oyun kodu güncelleniyor: $DIR"
-		git -C "$DIR" fetch -q origin "$BRANCH"
+		git_auth -C "$DIR" fetch -q origin "$BRANCH"
 		git -C "$DIR" checkout -q -B "$BRANCH" FETCH_HEAD
 	else
 		echo ">> Oyun kodu indiriliyor: $DIR"
-		git clone -q -b "$BRANCH" "$REPO_URL" "$DIR"
+		if ! git_auth clone -q -b "$BRANCH" "$REPO_URL" "$DIR"; then
+			echo "!! Oyun kodu indirilemedi. Depo gizliyse OKEY_TOKEN ile okuma anahtarı verin (rehber 2.3)."
+			exit 1
+		fi
 	fi
 	exec bash "$DIR/server/install.sh" "$@"
 fi

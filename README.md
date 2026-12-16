@@ -66,11 +66,15 @@ Sunucu aynı proje ile çalışır, ayrı bir kod tabanı yoktur.
 
 En kolayı (Ubuntu VPS, Docker'ı da kendisi kurar):
 
+Depo gizli olduğundan yalnızca okuma izinli (Contents: Read-only) bir GitHub erişim anahtarı gerekir
+(ayrıntı: docs/REHBER.md, 2.3). Anahtar diske yazılmaz.
+
 ```bash
+read -s OKEY_TOKEN; export OKEY_TOKEN
 # ws://SUNUCU_IP:9080
-curl -fsSL https://raw.githubusercontent.com/turgayman/okey/ccr-bfe2673d-3m5omh/server/install.sh | sudo bash
+curl -fsSL -H "Authorization: token $OKEY_TOKEN" https://raw.githubusercontent.com/turgayman/okey/ccr-bfe2673d-3m5omh/server/install.sh | sudo -E bash
 # wss://oyun.alanadiniz.com (otomatik SSL, Caddy)
-curl -fsSL https://raw.githubusercontent.com/turgayman/okey/ccr-bfe2673d-3m5omh/server/install.sh | sudo bash -s -- oyun.alanadiniz.com
+curl -fsSL -H "Authorization: token $OKEY_TOKEN" https://raw.githubusercontent.com/turgayman/okey/ccr-bfe2673d-3m5omh/server/install.sh | sudo -E bash -s -- oyun.alanadiniz.com
 ```
 
 Elle:

@@ -81,13 +81,37 @@ ssh root@91.98.12.34
 İlk seferde "Are you sure you want to continue connecting" sorusuna `yes` yaz, sonra şifreni gir.
 Şifre yazarken ekranda bir şey görünmez; bu normal.
 
-### 2.3 Sunucuyu kur (tek satır)
+### 2.3 Sunucuyu kur
 
-Aşağıdaki satırı kopyala, terminale yapıştır ve Enter'a bas. PowerShell'de yapıştırmak için sağ tık yeterli.
+Oyunun deposu **gizli** (private) olduğu için sunucunun kodu indirebilmesi için GitHub'dan
+yalnızca okuma izinli bir **erişim anahtarı (token)** alman gerekir.
+
+**a) Anahtarı oluştur (bir kerelik):**
+
+1. github.com'a gir → sağ üstte profil resmin → **Settings**.
+2. Sol menünün en altında **Developer settings** → **Personal access tokens** → **Fine-grained tokens** → **Generate new token**.
+3. **Token name:** `okey-sunucu`. **Expiration:** istediğin süre (ör. 1 yıl).
+4. **Repository access:** **Only select repositories** → `turgayman/okey`.
+5. **Permissions → Repository permissions → Contents:** **Read-only**. Başka izin verme.
+6. **Generate token**'a bas ve çıkan anahtarı (`github_pat_...`) kopyala. Sayfayı kapatınca bir daha göremezsin.
+
+Bu anahtarı kimseyle paylaşma, sohbete de yapıştırma; yalnızca kendi sunucunda kullanacaksın.
+
+**b) Sunucuda çalıştır:** Önce şu satırı yaz, Enter'a bas, sonra anahtarı yapıştırıp tekrar Enter'a bas
+(yapıştırırken ekranda bir şey görünmez, bu normal):
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/turgayman/okey/ccr-bfe2673d-3m5omh/server/install.sh | sudo bash
+read -s OKEY_TOKEN; export OKEY_TOKEN
 ```
+
+Ardından kurulum satırını yapıştır ve Enter'a bas. PowerShell'de yapıştırmak için sağ tık yeterli.
+
+```bash
+curl -fsSL -H "Authorization: token $OKEY_TOKEN" https://raw.githubusercontent.com/turgayman/okey/ccr-bfe2673d-3m5omh/server/install.sh | sudo -E bash
+```
+
+Anahtar sunucunun diskine yazılmaz; yalnızca indirme sırasında kullanılır. Bu yüzden güncellerken de
+aynı iki adımı tekrarlarsın.
 
 Bu tek satır şunları kendisi yapar: oyun kodunu indirir, Docker'ı kurar, sunucuyu derler ve başlatır.
 İlk seferde 3-5 dakika sürebilir. Sonunda şöyle bir çıktı görürsün:
@@ -116,14 +140,15 @@ IP adresiyle de çalışır, ancak mağaza sürümünde şifreli bağlantı (`ws
 3. 10-30 dakika bekle, sonra sunucuda aynı satırı alan adınla çalıştır (sondaki adresi kendi alan adınla değiştir):
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/turgayman/okey/ccr-bfe2673d-3m5omh/server/install.sh | sudo bash -s -- oyun.okeysalonu.com
+read -s OKEY_TOKEN; export OKEY_TOKEN
+curl -fsSL -H "Authorization: token $OKEY_TOKEN" https://raw.githubusercontent.com/turgayman/okey/ccr-bfe2673d-3m5omh/server/install.sh | sudo -E bash -s -- oyun.okeysalonu.com
 ```
 
 Betik, Caddy adlı programla ücretsiz SSL sertifikasını otomatik alır. Yeni adres: `wss://oyun.okeysalonu.com`.
 
 ### 2.6 Güncelleme ve bakım
 
-Oyunu güncellemek için **kurulum satırını aynen tekrar çalıştır**. En yeni kodu indirip sunucuyu yeniden başlatır.
+Oyunu güncellemek için **2.3'teki iki satırı (anahtar + kurulum) aynen tekrar çalıştır**. En yeni kodu indirip sunucuyu yeniden başlatır.
 
 ```bash
 cd /opt/okey
