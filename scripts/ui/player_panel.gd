@@ -10,12 +10,14 @@ var hand_label: Label  # 101: bu eldeki puan (büyük)
 var plate: PanelContainer
 var _bubble: PanelContainer = null
 var _avatar_d := 72.0
+var _avatar_base := 72.0
 
 
 func _init(is_me: bool = false) -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_theme_constant_override("separation", -10)
 	_avatar_d = 78.0 if is_me else 72.0
+	_avatar_base = _avatar_d
 	avatar_view = AvatarView.new()
 	avatar_view.custom_minimum_size = Vector2(_avatar_d, _avatar_d)
 	avatar_view.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -46,6 +48,17 @@ func _init(is_me: bool = false) -> void:
 	info_label = UIKit.label("", 15, Color(1, 0.9, 0.6), HORIZONTAL_ALIGNMENT_CENTER)
 	v.add_child(info_label)
 	set_active(false)
+
+
+## 101: masada yer açmak için avatar küçülür (compact=false: normal boyut)
+func set_compact_avatar(compact: bool) -> void:
+	var d := 50.0 if compact else _avatar_base
+	if is_equal_approx(d, _avatar_d):
+		return
+	_avatar_d = d
+	avatar_view.custom_minimum_size = Vector2(d, d)
+	avatar_view.size = Vector2(d, d)
+	avatar_view.queue_redraw()
 
 
 func set_player(player_name: String, avatar_index: int, is_bot: bool) -> void:

@@ -216,7 +216,7 @@ func _layout() -> void:
 		rack_h = row_h / 0.8 + 6.0
 	var tile_w := row_h / 1.375
 	var rack_w := minf(W - 24.0, 15.0 * (tile_w + 5.0) / 0.94)
-	rack.position = Vector2((W - rack_w) / 2.0, H - rack_h - 4.0)
+	rack.position = Vector2(12.0 + (W - 24.0 - rack_w) / 2.0, H - rack_h - 4.0)
 	rack.size = Vector2(rack_w, rack_h)
 	var ts := _tile_size()
 	# Sağ alt (ıstakanın üstü): dizme düğmeleri; üstlerinde BİTİR / Gösterge
@@ -250,6 +250,7 @@ func _layout() -> void:
 	var mid_y := (play_top + play_bottom) / 2.0 + 10.0
 	var side_y := play_top + (play_bottom - play_top) * 0.42
 	for p in panels:
+		p.set_compact_avatar(is101)
 		p.reset_size()
 	# paneller: 0 ben (sol alt, ıstakanın üstü), 1 sağ, 2 üst, 3 sol
 	var p0: Control = panels[0]
@@ -278,6 +279,7 @@ func _layout() -> void:
 		if c is TileView:
 			c.size = ts
 	pile_label.position = Vector2(-10, ts.y + 4)
+	pile_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	pile_label.size = Vector2(ts.x + 20, 24)
 	indicator_view.size = ts
 	indicator_view.position = Vector2(W / 2.0 + 22.0, cy)
@@ -300,7 +302,6 @@ func _layout() -> void:
 		var lcol := maxf(panels[3].size.x, ssz.x)
 		var rcol := maxf(panels[1].size.x, ssz.x)
 		var sy := side_top + maxf(panels[3].size.y, panels[1].size.y) + 8.0
-		pile_view.position = Vector2(W / 2.0 - p2w / 2.0 - 26.0 - ts.x, ty2)
 		indicator_view.position = Vector2(W / 2.0 + p2w / 2.0 + 22.0, ty2)
 		# Her atılan taş, atan ile alacak oyuncunun arasında durur:
 		# sol oyuncunun altında: onun bana attığı (alacağım) • sağ oyuncunun altında: benim ona attığım
@@ -310,7 +311,7 @@ func _layout() -> void:
 		var ssz_s := sts_s + Vector2(10, 10)
 		var spos101 := [Vector2(panels[1].position.x + panels[1].size.x / 2.0 - ssz.x / 2.0, sy),
 			Vector2(indicator_view.position.x + sts.x + 44.0, ty2),
-			Vector2(pile_view.position.x - 44.0 - ssz_s.x, ty2),
+			Vector2(W / 2.0 - p2w / 2.0 - 30.0 - ssz_s.x, ty2),
 			Vector2(panels[3].position.x + panels[3].size.x / 2.0 - ssz.x / 2.0, sy)]
 		for rel in 4:
 			var small := rel == 1 or rel == 2
@@ -319,24 +320,27 @@ func _layout() -> void:
 			spots[rel].modulate = Color(1, 1, 1, 0.8) if small else Color.WHITE
 			spot_tiles[rel].size = sts_s if small else sts
 			spot_tiles[rel].position = Vector2(5, 5) if small else Vector2(6, 6)
-		# ortadaki kapalı deste büyük (bitirirken son taş da buraya konur)
-		var pts := ts
+		# kapalı deste: ıstakamın hemen önünde, ortada (bitirirken son taş da buraya konur)
+		var pts := (ts * 0.86).floor()
+		pile_view.position = Vector2(W / 2.0 - pts.x / 2.0, rack.position.y - pts.y - 6.0)
 		pile_view.size = pts
 		for c in pile_view.get_children():
 			if c is TileView:
 				c.size = pts
-		pile_label.position = Vector2(-10, pts.y + 2)
-		pile_label.size = Vector2(pts.x + 20, 24)
+		# kalan taş sayısı destenin sağında
+		pile_label.position = Vector2(pts.x + 6.0, pts.y / 2.0 - 12.0)
+		pile_label.size = Vector2(44, 24)
+		pile_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		indicator_view.size = sts
 		il.position = indicator_view.position + Vector2(-20, sts.y + 2)
 		il.size = Vector2(sts.x + 40, 24)
 		var mx0 := 18.0 + lcol + 14.0
 		var mx1 := minf(W - 18.0 - rcol, W - 12.0 - colw) - 14.0
-		var my0 := maxf(ty2 + ts.y + 28.0, panels[2].position.y + panels[2].size.y + 8.0)
-		var my1 := rack.position.y - 46.0
+		var my0 := maxf(ty2 + sts.y + 28.0, panels[2].position.y + panels[2].size.y + 8.0)
+		_status_y = pile_view.position.y - 34.0
+		var my1 := _status_y - 2.0
 		meld_area.position = Vector2(mx0, my0)
 		meld_area.size = Vector2(maxf(mx1 - mx0, 100.0), maxf(my1 - my0, 60.0))
-		_status_y = rack.position.y - 44.0
 	_place_labels()
 
 
@@ -751,7 +755,7 @@ func _is_101_finishing() -> bool:
 
 
 func _finish_hint_toast() -> void:
-	UIKit.toast(self, "Eli bitirmek için son taşını ortadaki desteye koy!", UIKit.GOLD)
+	UIKit.toast(self, "Eli bitirmek için son taşını önündeki kapalı desteye koy!", UIKit.GOLD)
 	Sfx.play("error")
 
 
@@ -969,7 +973,7 @@ func _update_open_ui() -> void:
 	var finishing := my_turn and opened and hand_n == 1
 	pile_view.modulate = Color(1.25, 1.15, 0.6) if finishing else Color.WHITE
 	if finishing:
-		status_label.text = "Son taşını ortadaki desteye koy, eli bitir!"
+		status_label.text = "Son taşını önündeki kapalı desteye koy, eli bitir!"
 		open_hint.visible = false
 		_place_labels()
 	# Durum yazısı gerçek duruma göre: açılamıyorsa "elini aç" denmez
