@@ -126,6 +126,27 @@ func _ready() -> void:
 			var tbl := get_tree().current_scene
 			if not OS.has_environment("OKEY_SHOT_LAST"):
 				tbl.rack.select(t3.call(3, 9))
+			if OS.has_environment("OKEY_SHOT_PAIRS"):
+				# çiftten açan: Seri Diz kilitli mi, Çift Diz kaç çift yazıyor mu
+				g2.open_kind[0] = "pairs"
+				room2._send_state(0, {"type": "sync"})
+				await get_tree().create_timer(0.3).timeout
+				var ids_before: Array = tbl.rack.slots.duplicate()
+				tbl._auto_sort(true)
+				var moved: bool = tbl.rack.slots != ids_before
+				tbl._auto_pairs()
+				await get_tree().create_timer(0.2).timeout
+				var toasts: Array = []
+				for c in tbl.get_children():
+					if c.has_meta("toast_slot"):
+						toasts.append((c.get_child(0) as Label).text)
+				print("[shot] seri_diz_kilitli=%s seri_diz_dizdi_mi=%s bildirimler=%s" % [tbl.btn_sort.disabled, moved, toasts])
+			if OS.has_environment("OKEY_SHOT_DRAW"):
+				# rakip desteden çekiyor: taş onun önüne gitmeli
+				g2.current = 1
+				g2.phase = OkeyGame.Phase.DRAW
+				g2.draw_from_pile(1)
+				room2._broadcast_state({"type": "draw", "seat": 1})
 			if OS.has_environment("OKEY_SHOT_FINISH"):
 				# son taşı desteye koy: el bitmeli, taş yandakinin yerine gitmemeli
 				var spot_before: int = int(tbl.state.tops[0])
