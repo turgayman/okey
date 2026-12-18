@@ -1,6 +1,6 @@
 ## Masadaki oyuncu kartı: büyük avatar, altında isim plakası (isim + puan/taş), sohbet balonu.
 class_name PlayerPanel
-extends VBoxContainer
+extends BoxContainer
 
 var avatar_view: AvatarView
 var name_label: Label
@@ -15,6 +15,7 @@ var _avatar_base := 72.0
 
 func _init(is_me: bool = false) -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vertical = true
 	add_theme_constant_override("separation", -10)
 	_avatar_d = 78.0 if is_me else 72.0
 	_avatar_base = _avatar_d
@@ -59,6 +60,17 @@ func set_compact_avatar(compact: bool) -> void:
 	avatar_view.custom_minimum_size = Vector2(d, d)
 	avatar_view.size = Vector2(d, d)
 	avatar_view.queue_redraw()
+
+
+## 101'de benim kartım: avatar solda, bilgiler sağda (yatay); el satırı daha büyük
+func set_horizontal(on: bool) -> void:
+	if vertical == (not on):
+		return
+	vertical = not on
+	add_theme_constant_override("separation", 6 if on else -10)
+	hand_label.add_theme_font_size_override("font_size", 25 if on else 21)
+	avatar_view.size_flags_vertical = Control.SIZE_SHRINK_CENTER if on else Control.SIZE_FILL
+	reset_size()
 
 
 func set_player(player_name: String, avatar_index: int, is_bot: bool) -> void:

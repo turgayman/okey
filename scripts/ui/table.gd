@@ -252,6 +252,7 @@ func _layout() -> void:
 	for p in panels:
 		p.set_compact_avatar(is101)
 		p.reset_size()
+	(panels[0] as PlayerPanel).set_horizontal(is101)
 	# paneller: 0 ben (sol alt, ıstakanın üstü), 1 sağ, 2 üst, 3 sol
 	var p0: Control = panels[0]
 	p0.position = Vector2(14, rack.position.y - p0.size.y - 2.0)
@@ -303,23 +304,13 @@ func _layout() -> void:
 		var rcol := maxf(panels[1].size.x, ssz.x)
 		var sy := side_top + maxf(panels[3].size.y, panels[1].size.y) + 8.0
 		indicator_view.position = Vector2(W / 2.0 + p2w / 2.0 + 22.0, ty2)
-		# Her atılan taş, atan ile alacak oyuncunun arasında durur:
-		# sol oyuncunun altında: onun bana attığı (alacağım) • sağ oyuncunun altında: benim ona attığım
-		# üstte solda: üsttekinin sol oyuncuya attığı • üstte sağda: sağ oyuncunun üsttekine attığı
-		# üstteki ikisi beni ilgilendirmez: daha küçük ve soluk
-		var sts_s := (sts * 0.78).floor()
-		var ssz_s := sts_s + Vector2(10, 10)
-		var spos101 := [Vector2(panels[1].position.x + panels[1].size.x / 2.0 - ssz.x / 2.0, sy),
-			Vector2(indicator_view.position.x + sts.x + 44.0, ty2),
-			Vector2(W / 2.0 - p2w / 2.0 - 30.0 - ssz_s.x, ty2),
+		# Her oyuncunun attığı son taş kendi yanında durur (herkeste tek taş):
+		# sol oyuncunun altında: onun bana attığı (alacağım) • sağ oyuncunun altında: onun attığı
+		# üstte: üsttekinin attığı • benimki: ıstakamın önünde, kartımın yanında
+		var spos101 := [Vector2.ZERO,
+			Vector2(panels[1].position.x + panels[1].size.x / 2.0 - ssz.x / 2.0, sy),
+			Vector2(W / 2.0 - p2w / 2.0 - 30.0 - ssz.x, ty2),
 			Vector2(panels[3].position.x + panels[3].size.x / 2.0 - ssz.x / 2.0, sy)]
-		for rel in 4:
-			var small := rel == 1 or rel == 2
-			spots[rel].position = spos101[rel]
-			spots[rel].size = ssz_s if small else ssz
-			spots[rel].modulate = Color(1, 1, 1, 0.8) if small else Color.WHITE
-			spot_tiles[rel].size = sts_s if small else sts
-			spot_tiles[rel].position = Vector2(5, 5) if small else Vector2(6, 6)
 		# kapalı deste: ıstakamın hemen önünde, ortada (bitirirken son taş da buraya konur)
 		var pts := (ts * 0.86).floor()
 		pile_view.position = Vector2(W / 2.0 - pts.x / 2.0, rack.position.y - pts.y - 6.0)
@@ -331,13 +322,22 @@ func _layout() -> void:
 		pile_label.position = Vector2(pts.x + 6.0, pts.y / 2.0 - 12.0)
 		pile_label.size = Vector2(44, 24)
 		pile_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		# destenin solunda: benim attığım taş, onun solunda benim kartım (yatay)
+		spos101[0] = Vector2(pile_view.position.x - 34.0 - ssz.x, rack.position.y - ssz.y - 6.0)
+		p0.position = Vector2(maxf(14.0, spos101[0].x - 16.0 - p0.size.x), rack.position.y - p0.size.y - 4.0)
+		for rel in 4:
+			spots[rel].position = spos101[rel]
+			spots[rel].size = ssz
+			spots[rel].modulate = Color(1, 1, 1, 0.9) if rel == 1 or rel == 2 else Color.WHITE
+			spot_tiles[rel].size = sts
+			spot_tiles[rel].position = Vector2(6, 6)
 		indicator_view.size = sts
 		il.position = indicator_view.position + Vector2(-20, sts.y + 2)
 		il.size = Vector2(sts.x + 40, 24)
 		var mx0 := 18.0 + lcol + 14.0
 		var mx1 := minf(W - 18.0 - rcol, W - 12.0 - colw) - 14.0
 		var my0 := maxf(ty2 + sts.y + 28.0, panels[2].position.y + panels[2].size.y + 8.0)
-		_status_y = pile_view.position.y - 34.0
+		_status_y = minf(minf(pile_view.position.y, p0.position.y), spots[0].position.y) - 34.0
 		var my1 := _status_y - 2.0
 		meld_area.position = Vector2(mx0, my0)
 		meld_area.size = Vector2(maxf(mx1 - mx0, 100.0), maxf(my1 - my0, 60.0))
@@ -927,15 +927,16 @@ func _update_open_ui() -> void:
 	var phase := int(state.phase)
 	var playing := phase == OkeyGame.Phase.DRAW or phase == OkeyGame.Phase.DISCARD
 	if not opened:
-		var t := "Per: %d / 101  •  Çift: %d / 5" % [pts, pairs.size()]
+		# Per / çift durumu benim kartımda, büyük yazılır (benden uzakta değil)
+		var t := "Per %d/101 • Çift %d/5" % [pts, pairs.size()]
 		var best := _best_points()
 		if pts < 101 and best > pts:
-			t = "Per: %d / 101  (Seri Diz: %d)" % [pts, best]
+			t = "Per %d/101 (Seri Diz: %d)" % [pts, best]
 		if (pts >= 101 and hand_n - used < 1) or (pairs.size() >= 5 and hand_n - pused < 1):
 			t = "Atmak için 1 taş boşta bırak"
-		open_hint.text = t
-		open_hint.visible = playing
-		open_hint.add_theme_color_override("font_color", UIKit.GOLD if pts >= 101 or pairs.size() >= 5 else Color.WHITE)
+		open_hint.visible = false
+		(panels[0] as PlayerPanel).set_hand_text(t,
+			UIKit.GOLD if pts >= 101 or pairs.size() >= 5 else Color.WHITE)
 		if my_turn and pts >= 101 and hand_n - used >= 1:
 			_open_action = "open"
 			_open_groups = sets
@@ -965,10 +966,6 @@ func _update_open_ui() -> void:
 				_open_groups = keep2
 				btn_open.text = "PER İNDİR (%d)" % keep2.size()
 	btn_open.visible = _open_action != ""
-	# Benim panelim: açmadıysam ıstakadaki per puanım
-	if not opened:
-		(panels[0] as PlayerPanel).set_hand_text("Elim: %d / 101" % pts if pts < 101 else "Elim: %d ✓" % pts,
-			Color("a6f08a") if pts >= 101 else Color(1, 1, 1, 0.85))
 	# Son taş kaldıysa: desteye koyup bitir
 	var finishing := my_turn and opened and hand_n == 1
 	pile_view.modulate = Color(1.25, 1.15, 0.6) if finishing else Color.WHITE
