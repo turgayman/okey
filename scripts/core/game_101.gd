@@ -223,7 +223,8 @@ func discard(seat: int, id: int) -> String:
 	taken[seat] = -1
 	var elden := opened_at[seat] == turn_count
 	hand.remove_at(idx)
-	discards[seat].append(id)
+	if not finishing:
+		discards[seat].append(id)  # bitiren taş yandakine değil, ortadaki desteye konur
 	played_first_turn[seat] = true
 	history.append([seat, "discard", id])
 	turn_count += 1

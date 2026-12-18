@@ -113,6 +113,8 @@ func _ready() -> void:
 				mk.call(3, [t3.call(2, 2), t3.call(2, 2, 1)])]
 			g2.hands[0] = [t3.call(3, 9), t3.call(3, 6), t3.call(2, 11), t3.call(2, 12), t3.call(2, 13),
 				t3.call(1, 1), t3.call(0, 4), t3.call(2, 3, 1), t3.call(1, 10, 1)]
+			if OS.has_environment("OKEY_SHOT_LAST"):
+				g2.hands[0] = [t3.call(1, 1)]  # tek taş kaldı: desteye koyup bitirecek
 			for s2 in 4:
 				g2.opened[s2] = true
 				g2.open_kind[s2] = "pairs" if s2 == 3 else "sets"
@@ -122,7 +124,17 @@ func _ready() -> void:
 			room2._send_state(0, {"type": "draw", "seat": 0})
 			await get_tree().create_timer(0.6).timeout
 			var tbl := get_tree().current_scene
-			tbl.rack.select(t3.call(3, 9))
+			if not OS.has_environment("OKEY_SHOT_LAST"):
+				tbl.rack.select(t3.call(3, 9))
+			if OS.has_environment("OKEY_SHOT_FINISH"):
+				# son taşı desteye koy: el bitmeli, taş yandakinin yerine gitmemeli
+				var spot_before: int = int(tbl.state.tops[0])
+				tbl._on_rack_drop(t3.call(1, 1), tbl.pile_view.global_position + Vector2(10, 10))
+				await get_tree().create_timer(0.5).timeout
+				print("[shot] bitti=%s kazanan=%s atma_yeri_önce=%d sonra=%d deste_üstü=%s" % [
+					g2.phase == OkeyGame.Phase.ROUND_OVER or g2.phase == OkeyGame.Phase.GAME_OVER,
+					g2.last_result.get("winner", -1), spot_before, g2.top_discard(0),
+					tbl._finish_view != null and is_instance_valid(tbl._finish_view)])
 			if OS.has_environment("OKEY_SHOT_HOVER"):
 				var r: Rect2 = tbl.meld_area.meld_global_rect(1)
 				tbl._on_rack_drag_moved(t3.call(3, 9), r.get_center())

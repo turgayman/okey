@@ -309,7 +309,8 @@ func _drain_events() -> void:
 
 func _after_discard(s: int, tile: int) -> void:
 	if game.phase == OkeyGame.Phase.ROUND_OVER or game.phase == OkeyGame.Phase.GAME_OVER:
-		_broadcast_state({"type": "discard", "seat": s, "tile": tile})
+		var fin: bool = game is Game101 and int(game.last_result.get("winner", -1)) == s
+		_broadcast_state({"type": "discard", "seat": s, "tile": tile, "finish": fin})
 		_on_round_over()
 		return
 	_broadcast_state({"type": "discard", "seat": s, "tile": tile})

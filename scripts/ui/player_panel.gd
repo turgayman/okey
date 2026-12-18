@@ -5,6 +5,8 @@ extends VBoxContainer
 var avatar_view: AvatarView
 var name_label: Label
 var info_label: Label
+var score_label: Label  # toplam puan (büyük)
+var hand_label: Label  # 101: bu eldeki puan (büyük)
 var plate: PanelContainer
 var _bubble: PanelContainer = null
 var _avatar_d := 72.0
@@ -32,6 +34,15 @@ func _init(is_me: bool = false) -> void:
 	name_label.clip_text = true
 	name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	v.add_child(name_label)
+	score_label = UIKit.label("", 26, UIKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER)
+	score_label.add_theme_font_override("font", UIKit.font_black)
+	UIKit.shadowed(score_label, 4)
+	v.add_child(score_label)
+	hand_label = UIKit.label("", 21, Color("a6f08a"), HORIZONTAL_ALIGNMENT_CENTER)
+	hand_label.add_theme_font_override("font", UIKit.font_bold)
+	UIKit.shadowed(hand_label, 4)
+	hand_label.visible = false
+	v.add_child(hand_label)
 	info_label = UIKit.label("", 15, Color(1, 0.9, 0.6), HORIZONTAL_ALIGNMENT_CENTER)
 	v.add_child(info_label)
 	set_active(false)
@@ -45,13 +56,26 @@ func set_player(player_name: String, avatar_index: int, is_bot: bool) -> void:
 	tooltip_text = player_name + (" (Bilgisayar)" if is_bot else "")
 
 
-func set_info(score: int, tiles: int, is_dealer: bool) -> void:
-	var t := "%d puan" % score
+## big: 101'de toplam puan büyük yazılır; normal okeyde eski tek satırlık görünüm
+func set_info(score: int, tiles: int, is_dealer: bool, big: bool = false) -> void:
+	score_label.visible = big
+	score_label.text = "%d puan" % score
+	var parts: Array = []
+	if not big:
+		parts.append("%d puan" % score)
 	if tiles >= 0:
-		t += " • %d taş" % tiles
+		parts.append("%d taş" % tiles)
 	if is_dealer:
-		t += " • D"
-	info_label.text = t
+		parts.append("D")
+	info_label.text = " • ".join(parts)
+	info_label.visible = info_label.text != ""
+
+
+## 101: bu eldeki puan (ör. "Bu el: 135"); boşsa gizlenir
+func set_hand_text(text: String, color: Color = Color("a6f08a")) -> void:
+	hand_label.text = text
+	hand_label.add_theme_color_override("font_color", color)
+	hand_label.visible = text != ""
 
 
 func set_active(active: bool) -> void:

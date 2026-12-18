@@ -300,7 +300,7 @@ func _layout() -> void:
 		var lcol := maxf(panels[3].size.x, ssz.x)
 		var rcol := maxf(panels[1].size.x, ssz.x)
 		var sy := side_top + maxf(panels[3].size.y, panels[1].size.y) + 8.0
-		pile_view.position = Vector2(W / 2.0 - p2w / 2.0 - 22.0 - sts.x, ty2)
+		pile_view.position = Vector2(W / 2.0 - p2w / 2.0 - 26.0 - ts.x, ty2)
 		indicator_view.position = Vector2(W / 2.0 + p2w / 2.0 + 22.0, ty2)
 		# Her atılan taş, atan ile alacak oyuncunun arasında durur:
 		# sol oyuncunun altında: onun bana attığı (alacağım) • sağ oyuncunun altında: benim ona attığım
@@ -319,18 +319,20 @@ func _layout() -> void:
 			spots[rel].modulate = Color(1, 1, 1, 0.8) if small else Color.WHITE
 			spot_tiles[rel].size = sts_s if small else sts
 			spot_tiles[rel].position = Vector2(5, 5) if small else Vector2(6, 6)
-		pile_view.size = sts
+		# ortadaki kapalı deste büyük (bitirirken son taş da buraya konur)
+		var pts := ts
+		pile_view.size = pts
 		for c in pile_view.get_children():
 			if c is TileView:
-				c.size = sts
-		pile_label.position = Vector2(-10, sts.y + 2)
-		pile_label.size = Vector2(sts.x + 20, 24)
+				c.size = pts
+		pile_label.position = Vector2(-10, pts.y + 2)
+		pile_label.size = Vector2(pts.x + 20, 24)
 		indicator_view.size = sts
 		il.position = indicator_view.position + Vector2(-20, sts.y + 2)
 		il.size = Vector2(sts.x + 40, 24)
 		var mx0 := 18.0 + lcol + 14.0
 		var mx1 := minf(W - 18.0 - rcol, W - 12.0 - colw) - 14.0
-		var my0 := maxf(ty2 + sts.y + 28.0, panels[2].position.y + panels[2].size.y + 8.0)
+		var my0 := maxf(ty2 + ts.y + 28.0, panels[2].position.y + panels[2].size.y + 8.0)
 		var my1 := rack.position.y - 46.0
 		meld_area.position = Vector2(mx0, my0)
 		meld_area.size = Vector2(maxf(mx1 - mx0, 100.0), maxf(my1 - my0, 60.0))
@@ -413,6 +415,9 @@ func _apply_state(view: Dictionary, event: Dictionary) -> void:
 		_close_round_overlay()
 		rack.clear()
 		meld_area.reset()
+		if _finish_view and is_instance_valid(_finish_view):
+			_finish_view.queue_free()
+		_finish_view = null
 		_melds_sig = ""
 		rack.set_okey(okey)
 		rack.set_hand(view.hand)
@@ -436,17 +441,27 @@ func _apply_state(view: Dictionary, event: Dictionary) -> void:
 		var rel := _rel(eseat)
 		match etype:
 			"discard":
-				defer_spot = rel
-				_fly(int(event.get("tile", -1)), true, _panel_center(rel) - _tile_size() / 2.0,
-					spots[rel].global_position + Vector2(7, 7), func(): _update_spot(rel))
-				Sfx.play("discard")
+				if bool(event.get("finish", false)):
+					var ft := int(event.get("tile", -1))
+					_fly(ft, true, _panel_center(rel) - _tile_size() / 2.0, pile_view.global_position,
+						func(): _show_finish_tile(ft))
+					Sfx.play("slam")
+				else:
+					defer_spot = rel
+					_fly(int(event.get("tile", -1)), true, _panel_center(rel) - _tile_size() / 2.0,
+						spots[rel].global_position + Vector2(7, 7), func(): _update_spot(rel))
+					Sfx.play("discard")
 			"take":
 				var from_rel := (rel + 3) % 4
 				_fly(int(event.get("tile", -1)), true, spots[from_rel].global_position + Vector2(7, 7),
 					_panel_center(rel) - _tile_size() / 2.0, Callable())
 				Sfx.play("draw")
 			"draw":
-				_fly(-1, false, pile_view.global_position, _panel_center(rel) - _tile_size() / 2.0, Callable())
+				if is101:
+					_fly_draw(rel)
+					Sfx.play("draw")
+				else:
+					_fly(-1, false, pile_view.global_position, _panel_center(rel) - _tile_size() / 2.0, Callable())
 			"indicator":
 				_show_indicator_flash(rel)
 			"meld":
@@ -455,17 +470,23 @@ func _apply_state(view: Dictionary, event: Dictionary) -> void:
 				if acts.has("open"):
 					(panels[rel] as PlayerPanel).show_bubble("Elimi açtım!")
 	elif eseat == my_seat and etype == "discard":
-		Sfx.play("discard")
+		if bool(event.get("finish", false)):
+			_show_finish_tile(int(event.get("tile", -1)))
+			Sfx.play("slam")
+		else:
+			Sfx.play("discard")
 	elif eseat == my_seat and etype == "indicator":
 		_show_indicator_flash(0)
 	elif eseat == my_seat and etype == "meld":
 		Sfx.play("tile")
 		rack.select(-1)
 	_refresh(defer_spot)
-	if int(view.current) == my_seat and int(view.phase) == OkeyGame.Phase.DRAW and etype != "sync" \
-			and etype != "deal" and eseat != my_seat:
+	var my_turn_now := int(view.current) == my_seat and etype != "sync" and (
+		(int(view.phase) == OkeyGame.Phase.DRAW and etype != "deal" and eseat != my_seat)
+		or (etype == "deal" and int(view.phase) == OkeyGame.Phase.DISCARD))
+	if my_turn_now and (is101 or etype != "deal"):
 		Sfx.play("turn")
-		Sfx.vibrate(40)
+		Sfx.vibrate(350 if is101 else 40)
 
 
 func _refresh(defer_spot: int = -1) -> void:
@@ -478,12 +499,23 @@ func _refresh(defer_spot: int = -1) -> void:
 		var s := _seat(rel)
 		var p: PlayerPanel = panels[rel]
 		p.set_player(names[s], int(state.avatars[s]), bool(state.bots[s]))
-		p.set_info(int(state.scores[s]), int(state.counts[s]) if rel != 0 else -1, s == int(state.dealer))
+		p.set_info(int(state.scores[s]), int(state.counts[s]) if rel != 0 else -1, s == int(state.dealer), is101)
 		if is101 and bool(state.opened[s]):
-			p.info_label.text += " • Açtı"
+			p.info_label.text += " • Açtı" if p.info_label.text != "" else "Açtı"
+			p.info_label.visible = true
+		if not is101:
+			p.set_hand_text("")
+		elif bool(state.opened[s]):
+			p.set_hand_text("Bu el: " + _table_points_text(s))
+		elif rel != 0:
+			p.set_hand_text("Açmadı", Color(1, 1, 1, 0.6))
 		p.set_active(s == cur and (phase == OkeyGame.Phase.DRAW or phase == OkeyGame.Phase.DISCARD))
 		if rel != defer_spot:
 			_update_spot(rel)
+	# çiftten açan seri dizemez
+	var po := _pairs_opener()
+	btn_sort.disabled = po
+	btn_sort.modulate = Color(1, 1, 1, 0.4) if po else Color.WHITE
 	# deste
 	pile_label.text = "%d" % int(state.pile)
 	for c in pile_view.get_children():
@@ -549,6 +581,53 @@ func _process(delta: float) -> void:
 
 
 # ------------------------------------------------------------------ Animasyon
+## Rakip desteden çekince: taş desteden kalkar, oyuncunun önüne gidip kısa bir an orada durur
+func _fly_draw(rel: int) -> void:
+	var tv := TileView.new(-1, false)
+	var sz := pile_view.size if pile_view.size.x > 0 else _tile_size()
+	tv.size = sz
+	tv.pivot_offset = sz / 2.0
+	tv.top_level = true
+	tv.z_index = 30
+	overlay_layer.add_child(tv)
+	tv.global_position = pile_view.global_position
+	var dest := _panel_center(rel) - sz / 2.0
+	# panelin masaya bakan tarafı (sol oyuncu: sağına, sağ oyuncu: soluna, üst: altına)
+	var p: Control = panels[rel]
+	match rel:
+		1:
+			dest = Vector2(p.global_position.x - sz.x - 12.0, p.global_position.y + 10.0)
+		2:
+			dest = Vector2(p.global_position.x + p.size.x + 12.0, p.global_position.y + 10.0)
+		3:
+			dest = Vector2(p.global_position.x + p.size.x + 12.0, p.global_position.y + 10.0)
+	var tw := tv.create_tween()
+	tw.tween_property(tv, "scale", Vector2(1.15, 1.15), 0.1)
+	tw.tween_property(tv, "global_position", dest, 0.45).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(tv, "scale", Vector2.ONE, 0.45)
+	tw.tween_interval(0.45)
+	tw.tween_property(tv, "modulate:a", 0.0, 0.25)
+	tw.tween_callback(tv.queue_free)
+
+
+## 101: eli bitiren taş ortadaki destenin üstünde açık durur (yeni elde kalkar)
+var _finish_view: TileView = null
+
+
+func _show_finish_tile(tile: int) -> void:
+	if tile < 0:
+		return
+	if _finish_view and is_instance_valid(_finish_view):
+		_finish_view.queue_free()
+	_finish_view = TileView.new(tile, true)
+	_finish_view.okey = okey
+	_finish_view.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_finish_view.size = pile_view.size
+	_finish_view.position = Vector2(4, -4)
+	_finish_view.rotation_degrees = -8.0
+	pile_view.add_child(_finish_view)
+
+
 func _fly(tile: int, up: bool, from: Vector2, to: Vector2, done: Callable) -> void:
 	var tv := TileView.new(tile, up)
 	tv.okey = okey
@@ -592,8 +671,11 @@ func _is_my_turn(phase: int) -> bool:
 func _on_source_input(event: InputEvent, source: String) -> void:
 	if not _is_my_turn(OkeyGame.Phase.DRAW):
 		if event is InputEventMouseButton and event.pressed and source == "draw" \
-				and _is_my_turn(OkeyGame.Phase.DISCARD) and rack.selected_id >= 0:
-			_try_finish(rack.selected_id)
+				and _is_my_turn(OkeyGame.Phase.DISCARD):
+			if _is_101_finishing():
+				_discard(rack.hand_ids()[0])
+			elif rack.selected_id >= 0 and not is101:
+				_try_finish(rack.selected_id)
 		return
 	if source == "take" and int(state.tops[_seat(3)]) < 0:
 		return
@@ -632,6 +714,9 @@ func _on_source_input(event: InputEvent, source: String) -> void:
 func _on_my_spot_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		if _is_my_turn(OkeyGame.Phase.DISCARD) and rack.selected_id >= 0:
+			if _is_101_finishing():
+				_finish_hint_toast()
+				return
 			_discard(rack.selected_id)
 
 
@@ -639,6 +724,14 @@ func _on_my_spot_input(event: InputEvent) -> void:
 func _on_rack_drop(tile_id: int, gpos: Vector2) -> bool:
 	if not _is_my_turn(OkeyGame.Phase.DISCARD):
 		return false
+	if is101 and _is_101_finishing():
+		# Son taş yandakine atılmaz; ortadaki desteye konup el bitirilir
+		if Rect2(pile_view.global_position, pile_view.size).grow(40).has_point(gpos):
+			_discard(tile_id)
+			return true
+		if spots[0].get_global_rect().grow(30).has_point(gpos):
+			_finish_hint_toast()
+			return false
 	if spots[0].get_global_rect().grow(30).has_point(gpos):
 		_discard(tile_id)
 		return true
@@ -653,6 +746,15 @@ func _on_rack_drop(tile_id: int, gpos: Vector2) -> bool:
 	return false
 
 
+func _is_101_finishing() -> bool:
+	return is101 and _is_my_turn(OkeyGame.Phase.DISCARD) and rack.hand_ids().size() == 1
+
+
+func _finish_hint_toast() -> void:
+	UIKit.toast(self, "Eli bitirmek için son taşını ortadaki desteye koy!", UIKit.GOLD)
+	Sfx.play("error")
+
+
 func _on_tile_double_tapped(tile_id: int) -> void:
 	if _is_my_turn(OkeyGame.Phase.DISCARD):
 		_discard(tile_id)
@@ -661,8 +763,11 @@ func _on_tile_double_tapped(tile_id: int) -> void:
 func _discard(tile_id: int) -> void:
 	if rack.views.has(tile_id):
 		var v: TileView = rack.views[tile_id]
+		var to: Vector2 = spots[0].global_position + Vector2(7, 7)
+		if _is_101_finishing():
+			to = pile_view.global_position
 		var tw := v.create_tween()
-		tw.tween_property(v, "global_position", spots[0].global_position + Vector2(7, 7), 0.15)
+		tw.tween_property(v, "global_position", to, 0.18)
 	Session.send({"t": "discard", "tile": tile_id})
 
 
@@ -730,6 +835,10 @@ func _auto_sort(sound: bool = true) -> void:
 	var ids := rack.hand_ids()
 	if ids.is_empty():
 		return
+	if sound and _pairs_opener():
+		UIKit.toast(self, "Çiftten açtın; seri dizemezsin, yalnızca çift indirebilirsin.", Color("ff8a80"))
+		Sfx.play("error")
+		return
 	if is101:
 		var b := Rules101.best_melds(ids, okey)
 		rack.arrange(b.groups, b.leftover)
@@ -751,6 +860,10 @@ func _auto_pairs() -> void:
 	# Çiftleri yan yana, aralarında boşlukla diz
 	rack.arrange(r.pairs, r.leftover)
 	Sfx.play("tile")
+	if is101:
+		var n: int = (r.pairs as Array).size()
+		UIKit.toast(self, "%d çift var%s" % [n, " — açabilirsin!" if n >= 5 else ""],
+			UIKit.GOLD if n >= 5 else Color.WHITE)
 
 
 # ------------------------------------------------------------------ 101
@@ -848,6 +961,17 @@ func _update_open_ui() -> void:
 				_open_groups = keep2
 				btn_open.text = "PER İNDİR (%d)" % keep2.size()
 	btn_open.visible = _open_action != ""
+	# Benim panelim: açmadıysam ıstakadaki per puanım
+	if not opened:
+		(panels[0] as PlayerPanel).set_hand_text("Elim: %d / 101" % pts if pts < 101 else "Elim: %d ✓" % pts,
+			Color("a6f08a") if pts >= 101 else Color(1, 1, 1, 0.85))
+	# Son taş kaldıysa: desteye koyup bitir
+	var finishing := my_turn and opened and hand_n == 1
+	pile_view.modulate = Color(1.25, 1.15, 0.6) if finishing else Color.WHITE
+	if finishing:
+		status_label.text = "Son taşını ortadaki desteye koy, eli bitir!"
+		open_hint.visible = false
+		_place_labels()
 	# Durum yazısı gerçek duruma göre: açılamıyorsa "elini aç" denmez
 	if my_turn and not opened:
 		if _open_action == "open":
@@ -861,6 +985,27 @@ func _update_open_ui() -> void:
 
 var _best_key := ""
 var _best_pts := 0
+
+
+func _pairs_opener() -> bool:
+	return is101 and not state.is_empty() and state.has("opened") and bool(state.opened[my_seat]) \
+		and str(state.open_kind[my_seat]) == "pairs"
+
+
+## Oyuncunun masadaki perlerinin puanı (çiftten açtıysa çift sayısı)
+func _table_points_text(seat: int) -> String:
+	var pts := 0
+	var pairs := 0
+	for m in state.get("melds", []):
+		if int(m.owner) != seat:
+			continue
+		if str(m.type) == "pair":
+			pairs += 1
+		else:
+			pts += Rules101.meld_points(m)
+	if str(state.open_kind[seat]) == "pairs":
+		return "%d çift" % pairs
+	return "%d puan" % pts
 
 
 ## Elin en iyi dizilişle kaç puanlık per açabileceği (aynı el için önbellekte tutulur)
